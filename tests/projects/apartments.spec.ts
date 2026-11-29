@@ -2,6 +2,7 @@ import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { findCardByTitle } from "../../src/pages/card.component.ts";
+import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
@@ -52,7 +53,7 @@ test("an apartment page shows its team and the values inherited from the buildin
 
   await expect(page.getByText(apartment.code)).toBeVisible();
   await openWorkspaceTab(page, "people");
-  await expect(findCardByTitle(page, "צוות הדירה")).toBeVisible();
+  await expect(findCardByTitle(page, PROJECT_PAGE_COPY.TEAM_TITLE)).toBeVisible();
   await expect(page.getByText(SEED_VALUES.CUSTOMER_CONTACT_NAME, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: formatBuildingLink(building.name) })).toBeVisible();
 });

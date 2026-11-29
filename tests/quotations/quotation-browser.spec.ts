@@ -438,7 +438,9 @@ test("legacy conflicting payment data is flagged in editor and review and cannot
     ],
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText(CUSTOMER_PAYMENT_COPY.CONFLICT);
+  await expect(
+    page.getByRole("alert").filter({ hasText: CUSTOMER_PAYMENT_COPY.CONFLICT }),
+  ).toBeVisible();
   await expect(page.getByRole("radio", { name: "תשלום מראש", exact: true })).not.toBeChecked();
   await expect(page.getByRole("radio", { name: "לפי שלבי תשלום", exact: true })).not.toBeChecked();
   await quote.transition("סיימתי, לבדיקה");

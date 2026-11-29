@@ -98,7 +98,8 @@ test("one-click PDF download uses saved data and never uploads even for a linked
     description: "Service line without BTU",
     capacityBtu: null,
   });
-  const initial = await createQuotation(api, customer.id);
+  const primaryProject = await seedStandaloneProject(api, customer);
+  const initial = await createQuotation(api, customer.id, primaryProject.id);
   const quote = await saveQuotation(api, initial.id, {
     ...quotationWrite(initial),
     brand: QUOTATION.BRAND,
@@ -140,7 +141,7 @@ test("one-click PDF download uses saved data and never uploads even for a linked
   await editor.button("ייצוא PDF").click();
   const downloadResponse = await response;
   const download = await downloaded;
-  const unlinkedFilename = `הצעת מחיר - ${quote.number} - ${customer.name} - ${QUOTATION.BRAND} + ${QUOTATION.OTHER_BRAND}.pdf`;
+  const unlinkedFilename = `הצעת מחיר - ${quote.number} - ${customer.name} - ${primaryProject.name} - ${QUOTATION.BRAND} + ${QUOTATION.OTHER_BRAND}.pdf`;
   expect(downloadResponse.status()).toBe(200);
   expect(downloadResponse.headers()["content-type"]).toContain("application/pdf");
   expect(downloadResponse.headers()["content-disposition"]).toContain(
@@ -299,7 +300,8 @@ test("review and cancelled quotations remain exportable and another engineer doe
   openPageAs,
 }) => {
   const customer = await seedCustomer(api);
-  const quotation = await createQuotation(api, customer.id);
+  const project = await seedStandaloneProject(api, customer);
+  const quotation = await createQuotation(api, customer.id, project.id);
   const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
   const editor = createQuotationPage(page);
 
@@ -323,7 +325,7 @@ test("review and cancelled quotations remain exportable and another engineer doe
     const download = await downloaded;
     expect(result.status()).toBe(200);
     expect(download.suggestedFilename()).toBe(
-      `הצעת מחיר - ${quotation.number} - ${customer.name}.pdf`,
+      `הצעת מחיר - ${quotation.number} - ${customer.name} - ${project.name}.pdf`,
     );
     expect(await readFile(await download.path())).toEqual(await result.body());
     const text = await pdfText(await result.body());

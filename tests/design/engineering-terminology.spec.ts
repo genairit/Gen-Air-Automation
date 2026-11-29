@@ -112,10 +112,12 @@ test("task pool and apartment worker copy stays readable while assignment remain
   await page.setViewportSize(VIEWPORTS.MOBILE);
   await page.goto(buildApartmentRoute(building.id, apartment.id));
   await openWorkspaceTab(page, "people");
-  await expect(page.getByText("שיוך עובד הנדסי נשמר מיד", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: APARTMENT_DESIGN_COPY.ENGINEER })).toHaveValue(
-    new RegExp(escapeRegex(formatFullName(engineer))),
-  );
+  await page.getByRole("button", { name: "ניהול צוות הדירה", exact: true }).click();
+  const teamDialog = page.getByRole("dialog", { name: "צוות הדירה", exact: true });
+  await expect(teamDialog.getByText("שיוך עובד הנדסי נשמר מיד", { exact: true })).toBeVisible();
+  await expect(
+    teamDialog.getByRole("combobox", { name: APARTMENT_DESIGN_COPY.ENGINEER }),
+  ).toHaveValue(new RegExp(escapeRegex(formatFullName(engineer))));
   await assertMobileFit(page);
 
   const task = await seedTask(api, { link: linkToProject(apartment), assigneeId: other.id });
@@ -160,7 +162,12 @@ test("new contact suggestion uses engineering wording without rewriting a legacy
   ).toBe(201);
   await page.goto(`/projects/${project.id}`);
   await openWorkspaceTab(page, "people");
-  const card = findCardByTitle(page, "אנשי קשר בפרויקט או בדירה");
+  const manageContacts = page.getByRole("button", { name: "ניהול אנשי קשר נוספים", exact: true });
+  const card = page.getByRole("dialog", { name: "ניהול אנשי קשר נוספים", exact: true });
+  await expect(
+    findCardByTitle(page, "אנשי קשר בפרויקט או בדירה").getByText(originalName, { exact: false }),
+  ).toBeVisible();
+  await manageContacts.click();
   await card.getByRole("button", { name: "ערוך איש קשר", exact: true }).click();
   await expect(findFieldByTitle(card, "תפקיד")).toHaveValue(COPY.LEGACY_CONTACT_ROLE);
   await expect(card.getByRole("button", { name: COPY.CONTACT_ROLE, exact: true })).toBeVisible();
@@ -169,6 +176,7 @@ test("new contact suggestion uses engineering wording without rewriting a legacy
   await card.getByRole("button", { name: "שמירה", exact: true }).click();
   await expect(card.getByText(savedName, { exact: false }).first()).toBeVisible();
   await page.reload();
+  await manageContacts.click();
   await card.getByRole("button", { name: "ערוך איש קשר", exact: true }).click();
   await expect(findFieldByTitle(card, "תפקיד")).toHaveValue(COPY.LEGACY_CONTACT_ROLE);
   await expect(findFieldByTitle(card, "שם")).toHaveValue(savedName);

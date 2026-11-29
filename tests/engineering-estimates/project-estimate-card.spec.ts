@@ -79,7 +79,7 @@ test("Project estimate cards match quotation surfaces, typography, badges and re
     const estimates = page.getByRole("tabpanel", { name: "כתבי כמויות", exact: true });
     const card = estimates.getByRole("region", { name: `${names[0]} · טיוטה`, exact: true });
     await expect(card).toBeVisible();
-    await expect(card).toHaveText(`${names[0]}טיוטה`);
+    await expect(card).toHaveText(new RegExp(`^${names[0]}.+טיוטה₪0\\.00עודכן .+$`));
     await expect(
       card.getByRole("button", { name: `${names[0]} · טיוטה`, exact: true }),
     ).toBeVisible();

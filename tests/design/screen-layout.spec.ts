@@ -82,7 +82,7 @@ const readScreens = (scenario: ILayoutScenario) => ({
   tasks: { path: ROUTES.TASKS, text: "דחופות" },
   task: { path: buildTaskRoute(scenario.task.id), text: scenario.task.title },
   newTask: { path: buildProjectRoute(scenario.project.id), text: "משימה חדשה" },
-  employees: { path: ROUTES.EMPLOYEES, text: "ניהול עובדים ומשתמשים" },
+  employees: { path: ROUTES.EMPLOYEES, text: "הוספת עובד" },
   settings: { path: ROUTES.SETTINGS, text: "סטטוסי פרויקט קבועים" },
   login: { path: ROUTES.LOGIN, text: "התחברות למערכת" },
 });
