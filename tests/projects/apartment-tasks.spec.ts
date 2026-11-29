@@ -173,7 +173,7 @@ test("apartment hides task card and task requests without tasks read permission"
       await createApartmentPage(page).goto(building.id, apartment.id);
       await expect(page.getByText(apartment.code)).toBeVisible();
       await expect(page.getByRole("tab", { name: "משימות", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("tab", { name: "פרטים", exact: true })).toHaveAttribute(
+      await expect(page.getByRole("tab", { name: "אנשי קשר וצוות", exact: true })).toHaveAttribute(
         "aria-selected",
         "true",
       );
