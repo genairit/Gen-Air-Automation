@@ -556,7 +556,7 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
   await page.getByRole("button", { name: "שמירת שינויים", exact: true }).click();
   await expect(page.getByRole("button", { name: "עריכת כתב כמויות", exact: true })).toBeVisible();
   const row = editor.document.getByRole("row").filter({ hasText: item.sku });
-  await expect(row).toContainText("6.0000");
+  await expect(row).toContainText("6 יח׳");
   await expect(row).toContainText("₪150.00");
   await page.reload();
   await expect(row).toContainText("₪150.00");

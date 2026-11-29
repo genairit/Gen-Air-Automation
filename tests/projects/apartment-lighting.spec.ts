@@ -58,6 +58,7 @@ test("apartment detail follows live building lighting until a local override is 
 
   await setBuildingLighting(api, building.id, 30);
   await page.reload();
+  await openWorkspaceTab(page, "details");
   await expect(lightingCard.getByText("30 ס״מ", { exact: true })).toBeVisible();
   await lightingCard.getByRole("button", { name: "שנה לדירה זו" }).click();
   await lightingCard.getByPlaceholder(PROJECT_CONSTRAINTS.HEIGHT_PLACEHOLDER).fill("40.5");
@@ -78,6 +79,7 @@ test("apartment detail follows live building lighting until a local override is 
 
   await setBuildingLighting(api, building.id, 35);
   await page.reload();
+  await openWorkspaceTab(page, "details");
   await expect(lightingCard.getByText("40.5 ס״מ", { exact: true })).toBeVisible();
   expect(await readLighting(api, neighbor.id)).toMatchObject({
     generalLightingCeilingLoweringHeight: 35,

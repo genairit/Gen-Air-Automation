@@ -1,4 +1,10 @@
 import {
+  seedBuilding,
+  buildCustomerInput,
+  seedStandaloneProject,
+} from "../../src/api/seed-data.ts";
+
+import {
   saveQuotation,
   quotationWrite,
   createQuotation,
@@ -27,13 +33,13 @@ import {
 import { createHash } from "node:crypto";
 import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
+import { escapeRegex } from "../../src/utilities/regex.utility.ts";
 import { MIME_TYPES } from "../../src/constants/domain.constant.ts";
 import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { createQuotationPage } from "../../src/pages/quotation.page.ts";
 import { firstPdfPageText } from "../../src/utilities/pdf-text.utility.ts";
 import { readPublication } from "../../src/api/quotation-publication.api.ts";
-import { seedBuilding, buildCustomerInput } from "../../src/api/seed-data.ts";
 import { seedQuotationDesign } from "../../src/api/quotation-design-fixture.ts";
 import type { IQuotationDocument } from "../../src/interfaces/quotation.interface.ts";
 import type { IFilenameQuotationTransition } from "../../src/interfaces/quotation-filename.interface.ts";
@@ -248,7 +254,8 @@ test("long Unicode filenames stay bounded and deterministic in actual browser do
   page,
 }, testInfo): Promise<void> => {
   const customer = await api.createCustomer({ ...buildCustomerInput(), name: "👍🏽".repeat(50) });
-  const quotation = await createQuotation(api, customer.id);
+  const project = await seedStandaloneProject(api, customer);
+  const quotation = await createQuotation(api, customer.id, project.id);
   const editor = createQuotationPage(page);
   await editor.goto(quotation.id);
   const firstDownload = page.waitForEvent("download");
@@ -257,7 +264,10 @@ test("long Unicode filenames stay bounded and deterministic in actual browser do
   const name = first.suggestedFilename();
   expect(Buffer.byteLength(name, "utf8")).toBeLessThanOrEqual(240);
   expect(name).toMatch(
-    new RegExp(`^הצעת מחיר - ${quotation.number}~[a-f0-9]{12} - (?:👍🏽)+\\.pdf$`, "u"),
+    new RegExp(
+      `^הצעת מחיר - ${quotation.number}~[a-f0-9]{12} - (?:👍🏽)+ - ${escapeRegex(project.name)}\\.pdf$`,
+      "u",
+    ),
   );
   const secondDownload = page.waitForEvent("download");
   await editor.button("ייצוא PDF").click();

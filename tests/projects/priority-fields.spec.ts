@@ -59,6 +59,7 @@ for (const scenario of PRIORITY_CASES) {
       await expect(projectPage.heading(project.name)).toBeVisible();
       await expect(page.getByText(scenario.caption, { exact: true })).toBeVisible();
       await page.reload();
+      await openWorkspaceTab(page, "details");
       await expect(page.getByText(scenario.caption, { exact: true })).toBeVisible();
     } finally {
       await database.end();

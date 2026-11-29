@@ -26,7 +26,6 @@ import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
 import { createTaskPage } from "../../src/pages/tasks.page.ts";
 import { isRecord } from "../../src/utilities/guard.utility.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
-import { mockDriveContents } from "../../src/mocks/drive.mock.ts";
 import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { buildTaskRoute } from "../../src/utilities/route.utility.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
@@ -41,6 +40,7 @@ import { API_PATHS, API_PROXY_PREFIX } from "../../src/constants/api.constant.ts
 import { expectResponseOk } from "../../src/utilities/response-assertion.utility.ts";
 import { createApartmentDesignPage } from "../../src/pages/apartment-design.page.ts";
 import { LEGACY_APARTMENT } from "../../src/constants/apartment-backend.constant.ts";
+import { mockDriveContents, MOCK_DRIVE_FOLDERS } from "../../src/mocks/drive.mock.ts";
 import type { IProject, ICustomer } from "../../src/interfaces/entities.interface.ts";
 import { expectFieldsAbsent } from "../../src/utilities/response-assertion.utility.ts";
 import { scopedApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
@@ -364,8 +364,11 @@ test("detail shows linked customer, named parent customer, callable contact and 
   }
   await expect(page.getByText(DATA.PARENT_NOTE, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "files");
-  await expect(page.getByRole("region", { name: COPY.DRIVE, exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "נתיב התיקייה", exact: true })).toBeVisible();
+  const drive = page.getByRole("region", { name: COPY.DRIVE, exact: true });
+  await expect(drive).toBeVisible();
+  await expect(
+    drive.getByRole("button", { name: new RegExp(`^${MOCK_DRIVE_FOLDERS.WITH_FILES.name}`) }),
+  ).toBeVisible();
   await openWorkspaceTab(page, "history");
   await expect(page.getByText(COPY.TIMELINE, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "details");
@@ -479,7 +482,9 @@ test("legacy apartment customer remains visible while retired contact fields are
   await recreateLegacyApartment(apartment.id);
   await page.goto(buildApartmentRoute(building.id, apartment.id));
   await openWorkspaceTab(page, "details");
-  await expect(page.getByText(LEGACY_APARTMENT.CUSTOMER_NAME, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(LEGACY_APARTMENT.CUSTOMER_NAME, { exact: true }).last(),
+  ).toBeVisible();
   await expect(page.getByText(LEGACY_APARTMENT.CONTACT_NAME, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: LEGACY_APARTMENT.CONTACT_PHONE })).toHaveCount(0);
 });
