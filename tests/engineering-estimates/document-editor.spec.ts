@@ -106,9 +106,10 @@ test("Grouped catalogue editing previews quantities and prices before create and
   await apartmentDetails.getByLabel("מספר כיפופי תעלה").fill("1");
   const equipmentRow = editor.document.getByRole("row").filter({ hasText: equipment.sku });
   const ductRow = editor.document.getByRole("row").filter({ hasText: duct.sku });
-  await expect(equipmentRow).toContainText("6.0000");
+  await expect(equipmentRow).toContainText("6 יח׳");
   await expect(equipmentRow).toContainText("₪150.00");
-  await expect(ductRow).toContainText("21.6000");
+  await expect(ductRow).toContainText("21.6");
+  await expect(ductRow).not.toContainText("21.6000");
   await expect(ductRow).toContainText("₪216.00");
   await apartment.getByRole("button", { name: "מדידות וכללים" }).click();
   await expect(apartmentDetails.getByLabel("מקור המדידה (אופציונלי)")).toBeHidden();

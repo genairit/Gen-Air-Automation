@@ -211,12 +211,19 @@ for (const viewport of VIEWPORTS) {
             expect(detailsBox.y).toBeGreaterThanOrEqual(urgencyBox.y + urgencyBox.height - 2);
             expect(Math.abs(urgencyBox.width - detailsBox.width)).toBeLessThanOrEqual(2);
           }
+          // Record details now live in the header "פרטים נוספים" disclosure, whose summary
+          // also shows a "כתובת" label, so scope the card lookup to the disclosure body.
+          const cardScope = scenario.tab
+            ? scenarioPage.locator("details").filter({
+                has: scenarioPage.locator("summary").filter({ hasText: /^פרטים נוספים$/ }),
+              })
+            : scenarioPage;
           for (const pair of scenario.pairs) {
-            const first = findCardByTitle(scenarioPage, pair.first).first();
+            const first = findCardByTitle(cardScope, pair.first).first();
             const second =
               scenario.name === "new apartment"
                 ? scenarioPage.locator("[data-apartment-customer]").filter({ hasText: pair.second })
-                : findCardByTitle(scenarioPage, pair.second).first();
+                : findCardByTitle(cardScope, pair.second).first();
             await expect(first).toBeVisible();
             await expect(second).toBeVisible();
             await expectCardsFit(scenarioPage, first, second);

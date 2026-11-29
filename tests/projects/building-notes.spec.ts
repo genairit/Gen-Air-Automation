@@ -29,8 +29,9 @@ test("building notes save on creation, update live in apartments, and leave apar
   const form = createProjectFormPage(page);
   await form.goto();
   await expect(form.notesInput).toHaveCount(0);
+  const buildingName = createUniqueName("בניין עם הערות");
   await form.fill({
-    name: createUniqueName("בניין עם הערות"),
+    name: buildingName,
     place: FAKE_PLACES[1],
     customerName: customer.name,
     projectTypeName: PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING,
@@ -43,6 +44,7 @@ test("building notes save on creation, update live in apartments, and leave apar
   await expect(page).toHaveURL(ROUTE_PATTERNS.PROJECT);
   const buildingId = readLastPathSegment(page.url());
   const projectPage = createProjectPage(page);
+  await expect(projectPage.heading(buildingName)).toBeVisible();
   await openWorkspaceTab(page, "details");
   await expect(page.getByText(INITIAL_NOTES, { exact: true })).toBeVisible();
   await expect(page.getByText(BUILDING_NOTES_COPY.TAMA_BADGE, { exact: true })).toBeVisible();
@@ -71,12 +73,12 @@ test("building notes save on creation, update live in apartments, and leave apar
   await form.notesInput.fill(UPDATED_NOTES);
   await form.saveButton.click();
   await expect(page).toHaveURL(ROUTE_PATTERNS.PROJECT);
-  await openWorkspaceTab(page, "details");
   await expect(projectPage.heading((await api.getProject(buildingId)).name)).toBeVisible();
+  await openWorkspaceTab(page, "details");
   await expect(page.getByText(UPDATED_NOTES, { exact: true })).toBeVisible();
   await apartmentPage.goto(buildingId, apartment.id);
-  await openWorkspaceTab(page, "details");
   await page.reload();
+  await openWorkspaceTab(page, "details");
   await expect(inherited.getByText(UPDATED_NOTES, { exact: true })).toBeVisible();
   await expect(local.getByRole("textbox")).toHaveValue(APARTMENT_NOTES);
   expect(
@@ -111,11 +113,12 @@ test("long building notes and clearing them render consistently without granting
   await form.notesInput.fill(LONG_NOTES);
   await form.saveButton.click();
   await expect(page).toHaveURL(ROUTE_PATTERNS.PROJECT);
+  await expect(createProjectPage(page).heading(building.name)).toBeVisible();
   await openWorkspaceTab(page, "details");
   await expect(page.getByText(LONG_NOTES, { exact: true })).toBeVisible();
   await createApartmentPage(page).goto(building.id, apartment.id);
-  await openWorkspaceTab(page, "details");
   await page.reload();
+  await openWorkspaceTab(page, "details");
   await expect(
     findCardByTitle(page, BUILDING_NOTES_COPY.PARENT_CARD).getByText(LONG_NOTES, { exact: true }),
   ).toBeVisible();
@@ -135,6 +138,7 @@ test("long building notes and clearing them render consistently without granting
   await form.notesInput.fill("");
   await form.saveButton.click();
   await expect(page).toHaveURL(ROUTE_PATTERNS.PROJECT);
+  await expect(createProjectPage(page).heading(building.name)).toBeVisible();
   await openWorkspaceTab(page, "details");
   await expect(page.getByText(BUILDING_NOTES_COPY.NO_NOTES, { exact: true })).toBeVisible();
   expect(

@@ -357,8 +357,15 @@ test("maximum project title fits the task workspace and the mobile Projects boar
   await createProjectPage(page).goto(project.id);
   await expect(page.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "people");
-  await contactSearchInput(projectContactsSection(page)).fill(contactName);
-  await expect(page.getByText(contactEmail, { exact: false })).toBeVisible();
+  await page
+    .getByRole("group", { name: "צוות ואנשי קשר", exact: true })
+    .getByRole("button", { name: "אנשי קשר", exact: true })
+    .click();
+  await expect(projectContactsSection(page)).toBeVisible();
+  await page.getByRole("button", { name: "ניהול אנשי קשר נוספים", exact: true }).click();
+  const manageContacts = page.getByRole("dialog", { name: "ניהול אנשי קשר נוספים", exact: true });
+  await contactSearchInput(manageContacts).fill(contactName);
+  await expect(manageContacts.getByText(contactEmail, { exact: false })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect
     .poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

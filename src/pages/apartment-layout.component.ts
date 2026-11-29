@@ -5,7 +5,9 @@ export const expectApartmentTabLayout = async (page: Page): Promise<void> => {
   const tasks = page.getByRole("tabpanel", { name: "משימות", exact: true });
   await expect(tasks).toBeInViewport();
   await openWorkspaceTab(page, "details");
-  const details = page.getByRole("tabpanel", { name: "פרטים", exact: true });
+  const details = page
+    .locator("details")
+    .filter({ has: page.locator("summary").filter({ hasText: /^פרטים נוספים$/ }) });
   const inherited = details.getByText("נתונים מהפרויקט האב", { exact: true });
   const customer = details.getByText("לקוח קצה — דירה זו", { exact: true });
   await expect(inherited).toBeVisible();
@@ -17,6 +19,6 @@ export const expectApartmentTabLayout = async (page: Page): Promise<void> => {
   if (!inheritedBox || !customerBox) throw new Error("Expected both apartment detail columns");
   expect(inheritedBox.x).toBeLessThan(customerBox.x);
   await openWorkspaceTab(page, "files");
-  await expect(details).toBeHidden();
+  await expect(tasks).toBeHidden();
   await expect(page.getByRole("tabpanel", { name: "קבצים", exact: true })).toBeVisible();
 };
