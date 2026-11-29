@@ -664,7 +664,7 @@ test("missing quotation read grant hides project quotations and denies the direc
   await withRolePermissions(USER_ROLES.ENGINEER, [PERMISSIONS.PROJECTS_READ], async () => {
     const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
     await page.goto(`/projects/${initial.projectId}?tab=quotations`);
-    await expect(page.getByRole("tab", { name: "פרטים", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "אנשי קשר וצוות", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "הצעות מחיר", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: new RegExp(initial.number) })).toHaveCount(0);
     await page.goto(`/quotations/${initial.id}`);

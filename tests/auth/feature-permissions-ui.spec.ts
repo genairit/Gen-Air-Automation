@@ -308,10 +308,9 @@ for (const building of [false, true]) {
         const view = createProjectPage(page);
         await view.goto(project.id);
         await expect(view.heading(project.name)).toBeVisible();
-        await expect(page.getByRole("tab", { name: "פרטים", exact: true })).toHaveAttribute(
-          "aria-selected",
-          "true",
-        );
+        await expect(
+          page.getByRole("tab", { name: "אנשי קשר וצוות", exact: true }),
+        ).toHaveAttribute("aria-selected", "true");
         await expect(page.getByRole("tab", { name: "קבצים", exact: true })).toHaveCount(0);
         await expect(page.getByRole("tab", { name: "משימות", exact: true })).toHaveCount(0);
         await expect(view.driveCard).toHaveCount(0);
