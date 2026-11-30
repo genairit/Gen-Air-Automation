@@ -237,10 +237,14 @@ test("manager selects across category tabs, records partial order and sees persi
   await expect(page.getByRole("tabpanel")).not.toContainText(second.code);
   await page.getByRole("tab", { name: new RegExp(first.category) }).click();
   await page.getByRole("checkbox", { name: new RegExp(`בחר.*${first.code}`) }).check();
-  await expect(page.getByRole("status")).toContainText("נבחרו 1 חומרים");
+  await expect(page.getByRole("status").filter({ hasText: "נבחרו" })).toContainText(
+    "נבחרו 1 חומרים",
+  );
   await page.getByRole("tab", { name: new RegExp(second.category) }).click();
   await page.getByRole("checkbox", { name: new RegExp(`בחר.*${second.code}`) }).check();
-  await expect(page.getByRole("status")).toContainText("נבחרו 2 חומרים");
+  await expect(page.getByRole("status").filter({ hasText: "נבחרו" })).toContainText(
+    "נבחרו 2 חומרים",
+  );
   await expect(page.getByRole("heading", { name: "רכש קבוצתי · 2 שורות" })).toBeVisible();
   await page.getByRole("combobox", { name: "ספק להזמנה" }).click();
   await page.getByRole("option", { name: supplierName }).click();
@@ -307,8 +311,10 @@ test("selection from a lower material row exposes the bulk review controls", asy
   }
 
   await page.getByRole("checkbox", { name: new RegExp(`בחר.*${finalLine.material.code}`) }).check();
-  await expect(page.getByRole("status")).toContainText("נבחרו 1 חומרים");
-  await expect(page.getByRole("status")).toBeInViewport();
+  await expect(page.getByRole("status").filter({ hasText: "נבחרו" })).toContainText(
+    "נבחרו 1 חומרים",
+  );
+  await expect(page.getByRole("status").filter({ hasText: "נבחרו" })).toBeInViewport();
   await page.getByRole("button", { name: "לרכש קבוצתי" }).click();
   const reviewHeading = page.getByRole("heading", { name: "רכש קבוצתי · 1 שורות" });
   await expect(reviewHeading).toBeInViewport();
