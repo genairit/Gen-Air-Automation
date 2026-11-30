@@ -381,22 +381,18 @@ test("regeneration sends an unoverridden inactive material back for review", asy
   );
 });
 
-test("procurement manager opens project BOQ, selects approved source and sees purchasing workspace", async ({
+test("procurement manager opens the purchase bill editor and the purchasing workspace for a generated bill", async ({
   api,
   openPageAs,
 }) => {
   const { project, fixed, approved } = await fixture(api);
+  await generate(api, project.id, await preview(api, project.id, approved.id), 0);
   const page = await openPageAs(TEST_USERS[USER_ROLES.PURCHASING_EXECUTION_MANAGER]);
   await page.goto(`/project-boqs/${project.id}`);
-  await expect(page.getByRole("heading", { name: "רכש לפרויקט" })).toBeVisible();
-  await expect(page.getByText("אין עדיין כתב רכש לפרויקט.")).toBeVisible();
-  await expect(page.getByText("טרם נבחרה הצעה")).toBeVisible();
-  await page.getByRole("combobox", { name: "הצעת מחיר מאושרת" }).click();
-  await page.getByRole("option", { name: new RegExp(approved.number) }).click();
-  await page.getByRole("button", { name: "הצג שינויים" }).click();
-  await expect(page.getByText(/2 שורות חומר מוצעות/)).toBeVisible();
-  await page.getByRole("button", { name: "צור כתב רכש" }).click();
-  await expect(page.getByText(`הצעה ${approved.number} · גרסה ${approved.version}`)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^כתב רכש · / })).toBeVisible();
+  await expect(page.getByRole("article", { name: "תצוגה מקדימה של כתב הרכש" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "עריכת שורות כתב הרכש" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "שמירה", exact: true })).toBeVisible();
   await expect(page.getByText(fixed.code).first()).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "קטגוריות חומרים" }).getByRole("tab");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
@@ -408,12 +404,12 @@ test("procurement manager opens project BOQ, selects approved source and sees pu
   await expect(page.getByText("Spec QA · מקור: לפי קטלוג")).toBeVisible();
   await expect(page.getByText(/כמות מקור: 5 unit/)).toBeVisible();
   await page.getByPlaceholder("לא הוזנה").first().fill("12.50");
-  await page.getByRole("button", { name: "שמור" }).first().click();
-  await expect(page.getByText("₪62.5")).toHaveCount(2);
+  await page.getByRole("button", { name: "שמור", exact: true }).first().click();
+  await expect(page.getByText("₪62.5").first()).toBeVisible();
   const stored = await readRecord(await api.send(HTTP_METHODS.GET, boqPath(project.id)));
   expect(stored).toMatchObject({ revision: 2, estimatedTotal: "62.5000", ledgerAvailable: false });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByText(fixed.code).first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText(fixed.code).first()).toBeVisible();
   await expect(page.getByPlaceholder("לא הוזנה").first()).toHaveValue("12.5000");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

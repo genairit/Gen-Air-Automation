@@ -5,6 +5,7 @@ import {
   seedStandaloneProject,
 } from "../../src/api/seed-data.ts";
 
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
@@ -21,6 +22,12 @@ const COPY = {
 } as const;
 const documentsPath = (id: string) => `/project-boq/${id}/documents`;
 const purchaseRoute = (id: string) => `${buildProjectRoute(id)}?tab=purchase`;
+const billRoute = (id: string) => `/project-boqs/${id}`;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const billCard = (scope: Page | Locator, name: string) =>
+  scope.getByRole("button", { name: new RegExp(`^${escapeRegExp(name)} · `) });
+const billCards = (scope: Page | Locator) => scope.getByRole("button", { name: / · (טיוטה|נשמר)/ });
+const billAmounts = (scope: Locator) => scope.locator("bdi").filter({ hasText: "₪" });
 
 test("project purchase cards show each named document and its own latest estimate with a scoped creation action", async ({
   page,
@@ -33,34 +40,34 @@ test("project purchase cards show each named document and its own latest estimat
   await seedNamedBoq(other.id, "כתב רכש של פרויקט אחר", "1", "900");
   const response = await api.send(HTTP_METHODS.GET, documentsPath(project.id));
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual([
+  expect(await response.json()).toMatchObject([
     { id: first.id, name: "מיזוג קומת קרקע", estimatedTotal: "250.5000" },
     { id: second.id, name: "מיזוג קומה א׳", estimatedTotal: "300.0000" },
   ]);
   await page.goto(purchaseRoute(project.id));
   const panel = page.getByRole("tabpanel", { name: COPY.tab, exact: true });
-  await expect(panel.getByRole("heading")).toHaveCount(2);
-  await expect(panel.getByRole("heading", { name: "מיזוג קומת קרקע" })).toBeVisible();
-  await expect(panel.locator("bdi").first()).toContainText("250.50");
-  await expect(panel.locator("bdi").last()).toContainText("300.00");
-  await expect(panel.locator("bdi").first()).toContainText("₪");
+  await expect(billCards(panel)).toHaveCount(2);
+  await expect(billCard(panel, "מיזוג קומת קרקע")).toBeVisible();
+  await expect(billAmounts(panel).first()).toContainText("250.50");
+  await expect(billAmounts(panel).last()).toContainText("300.00");
   await reviseNamedBoqCost(first.id, "200");
   await page.reload();
-  await expect(panel.getByRole("heading")).toHaveCount(2);
-  await expect(panel.locator("bdi").first()).toContainText("400.00");
-  await expect(panel.locator("bdi").last()).toContainText("300.00");
+  await expect(billCards(panel)).toHaveCount(2);
+  await expect(billAmounts(panel).first()).toContainText("400.00");
+  await expect(billAmounts(panel).last()).toContainText("300.00");
   await expect(panel.getByText("כתב רכש של פרויקט אחר")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "יצירת כתב רכש", exact: true })).toBeVisible();
-  await panel.getByRole("heading").first().click();
-  await expect(page).toHaveURL(purchaseRoute(project.id));
+  await expect(page.getByRole("button", { name: "יצירת כתב רכש", exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("purchase-desktop.png") });
+  await panel.getByText("מיזוג קומת קרקע", { exact: true }).click();
+  await expect(page).toHaveURL(billRoute(project.id));
+  await page.goto(purchaseRoute(project.id));
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(panel.getByRole("heading").last()).toBeVisible();
+  await expect(billCards(panel).last()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("purchase-mobile.png") });
   await page.goto(purchaseRoute(other.id));
-  await expect(page.getByRole("heading", { name: "כתב רכש של פרויקט אחר" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "מיזוג קומת קרקע" })).toHaveCount(0);
+  await expect(billCard(page, "כתב רכש של פרויקט אחר")).toBeVisible();
+  await expect(billCard(page, "מיזוג קומת קרקע")).toHaveCount(0);
   expect((await api.send(HTTP_METHODS.GET, `/project-boq/${project.id}`)).status()).toBe(409);
 });
 
@@ -105,15 +112,15 @@ test("building and apartment documents use their own project link and preserve t
   await seedNamedBoq(building.id, "רכש בניין");
   await seedNamedBoq(apartment.id, "רכש דירה");
   await page.goto(purchaseRoute(building.id));
-  await expect(page.getByRole("heading", { name: "רכש בניין" })).toBeVisible();
+  await expect(billCard(page, "רכש בניין")).toBeVisible();
   await page.goto(purchaseRoute(apartment.id));
   await expect(page).toHaveURL(`${buildApartmentRoute(building.id, apartment.id)}?tab=purchase`);
   await expect(page.getByRole("tab", { name: COPY.tab, exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("heading", { name: "רכש דירה" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "רכש בניין" })).toHaveCount(0);
+  await expect(billCard(page, "רכש דירה")).toBeVisible();
+  await expect(billCard(page, "רכש בניין")).toHaveCount(0);
   await page.goto(`/project-boqs/${apartment.id}`);
   await page.getByRole("link", { name: /חזרה לכתבי רכש/ }).click();
   await expect(page).toHaveURL(`${buildApartmentRoute(building.id, apartment.id)}?tab=purchase`);
