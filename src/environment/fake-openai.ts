@@ -99,6 +99,50 @@ const toolCall = (name: TJennyToolName) => ({
   },
 });
 
+const PURCHASE_BILL_TOOL = "addCatalogueItems";
+const PURCHASE_BILL_REPLY = "מילאתי את כתב הרכש לפי פריטי הקטלוג של הפרויקט.";
+
+const completion = (model: unknown, content: string | null, toolCalls: object[]): object => ({
+  id: "qa-chat",
+  model,
+  usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+  choices: [
+    {
+      finish_reason: toolCalls.length > 0 ? "tool_calls" : "stop",
+      index: 0,
+      message: { role: "assistant", content, tool_calls: toolCalls },
+    },
+  ],
+});
+
+const catalogueSelections = (sourcesJson: unknown): object[] => {
+  const [firstSource] = records(JSON.parse(String(sourcesJson)) as unknown);
+  return recordCollection(firstSource, "items").map(item => ({
+    catalogueItemId: item.catalogueItemId,
+    quantity: item.quantity,
+    systemTitle: item.systemTitle,
+  }));
+};
+
+const buildPurchaseBillCompletion = (body: TOpenAIMessage, messages: TOpenAIMessage[]): object => {
+  const answered = messages.some(message => message.role === "tool");
+  if (answered) {
+    return completion(body.model, PURCHASE_BILL_REPLY, []);
+  }
+
+  const sources = messages.find(message => message.role === "user")?.content;
+  return completion(body.model, null, [
+    {
+      id: PURCHASE_BILL_TOOL,
+      type: "function",
+      function: {
+        name: PURCHASE_BILL_TOOL,
+        arguments: JSON.stringify({ items: catalogueSelections(sources) }),
+      },
+    },
+  ]);
+};
+
 const buildCompletion = (body: unknown): object => {
   if (!isRecord(body)) {
     throw new Error("Expected an OpenAI chat request");
@@ -108,6 +152,10 @@ const buildCompletion = (body: unknown): object => {
   const systemMessage = messages.find(message => message.role === "system");
   if (typeof systemMessage?.content !== "string" || !systemMessage.content.includes("בעברית")) {
     throw new Error("Jenny must ask the model to respond in Hebrew");
+  }
+
+  if (requestedToolNames(body).includes(PURCHASE_BILL_TOOL)) {
+    return buildPurchaseBillCompletion(body, messages);
   }
 
   const questionIndex = messages.findLastIndex(message => message.role === "user");
@@ -143,22 +191,7 @@ const buildCompletion = (body: unknown): object => {
   };
   const requestsTools = toolCalls.length > 0;
 
-  return {
-    id: "qa-chat",
-    model: body.model,
-    usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
-    choices: [
-      {
-        finish_reason: requestsTools ? "tool_calls" : "stop",
-        index: 0,
-        message: {
-          role: "assistant",
-          content: requestsTools ? null : answer(),
-          tool_calls: toolCalls,
-        },
-      },
-    ],
-  };
+  return completion(body.model, requestsTools ? null : answer(), toolCalls);
 };
 
 export const answerFakeOpenAI = async (
