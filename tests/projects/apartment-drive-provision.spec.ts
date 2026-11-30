@@ -28,6 +28,7 @@ const expectedTemplateFolders = [
   "הצעות מחיר",
   "ארכיון הצעות מחיר",
   "כתבי כמויות",
+  "כתבי רכש",
 ].sort();
 
 const automaticFolderId = async (api: TGenAirApi, projectId: string): Promise<string> => {
