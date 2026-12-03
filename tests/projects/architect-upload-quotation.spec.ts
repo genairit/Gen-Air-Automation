@@ -17,13 +17,14 @@ import {
 } from "../../src/environment/existing-drive-fixtures.ts";
 
 import {
+  buildingPlanPdf,
   architectPlanPdf,
   architectReceiptPath,
 } from "../../src/environment/fake-architect-responses.ts";
 
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
 import { quotationPage } from "../../src/api/quotation.api.ts";
@@ -38,9 +39,55 @@ import { buildTextPdf } from "../../src/environment/jenny-drive-fixture.ts";
 import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
 import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { createCatalogueFixture } from "../../src/environment/quotation-fixtures.ts";
+import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
 import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
 import { DRIVE_MANAGEMENT_COPY as COPY } from "../../src/constants/drive-management.constant.ts";
 
+const GENERIC_ITEM_ID = "3040587e-87e8-59ba-af32-5dd19177ede9";
+const ensureBuildingCatalogueItem = async () => {
+  const db = createTestDatabaseClient();
+  await db.connect();
+  try {
+    await db.query(
+      `INSERT INTO catalogue_items
+      (id,sku,description,unit,price,capacity_btu,brand,system_type,equipment_role,equipment_types,status,preference,includes_remote,includes_thermostat)
+      VALUES ($1,'000','פריט כללי','יח׳',0,NULL,'','','other','[]','active','',FALSE,FALSE)
+      ON CONFLICT (id) DO NOTHING`,
+      [GENERIC_ITEM_ID],
+    );
+    const { rows } = await db.query("SELECT sku FROM catalogue_items WHERE id=$1", [
+      GENERIC_ITEM_ID,
+    ]);
+    expect(rows).toEqual([{ sku: "000" }]);
+  } finally {
+    await db.end();
+  }
+};
+async function measuredPlan(type: "building" | "commercial") {
+  if (type === "building") {
+    await ensureBuildingCatalogueItem();
+    const receiptId = randomUUID();
+    return {
+      receiptId,
+      buffer: buildingPlanPdf(receiptId),
+      catalogueItemId: GENERIC_ITEM_ID,
+      description: "54,000 BTU",
+      quantity: 3,
+      price: 22463.4,
+      total: 67390.2,
+    };
+  }
+  const item = await createCatalogueFixture({ price: "125.50", description: "QA mechanical unit" });
+  return {
+    receiptId: item.sku,
+    buffer: architectPlanPdf(item.sku),
+    catalogueItemId: item.id,
+    description: item.description,
+    quantity: 6,
+    price: 125.5,
+    total: 753,
+  };
+}
 const architectJenny = (page: Page) => page.getByRole("dialog", { name: "ג׳ני", exact: true });
 const trackQuotation = (page: Page) =>
   page.getByRole("button", { name: "מעקב הצעת מחיר", exact: true });
@@ -115,7 +162,20 @@ test("architect uploads create one building quotation and refresh the overview w
     expect(await response.json()).toEqual([expect.objectContaining({ name: file.name })]);
   };
 
-  await upload(building.id, unrelated.id);
+  const unrelatedUrl = new URL(`/project-drive/${building.id}/files`, URLS.BACKEND);
+  unrelatedUrl.searchParams.set("folderId", unrelated.id);
+  const unrelatedUpload = await request.post(unrelatedUrl.href, {
+    headers: { Authorization: `Bearer ${api.session.accessToken}` },
+    multipart: { files: plan },
+  });
+  expect(unrelatedUpload.status()).toBe(HTTP_STATUS.CREATED);
+  const [saved] = await unrelatedUpload.json();
+  const noOp = await api.send(
+    HTTP_METHODS.POST,
+    `/project-drive/${building.id}/architect-draft/retry`,
+    { folderId: unrelated.id, fileIds: [saved.id] },
+  );
+  expect(noOp.status()).toBe(HTTP_STATUS.CONFLICT);
   await upload(standalone.id, standaloneArchitect.id);
   expect((await listQuotations(api, building.id)).items).toEqual([]);
   expect((await listQuotations(api, standalone.id)).items).toEqual([]);
@@ -276,7 +336,7 @@ for (const [type, seed] of [
   ["building", seedBuilding],
   ["commercial", seedStandaloneProject],
 ] as const) {
-  test(`uploaded ${type} PDF is queued, analyzed and priced once from the active catalogue`, async ({
+  test(`uploaded ${type} PDF is queued, analyzed and priced once using its quotation rules`, async ({
     api,
     page,
     request,
@@ -286,11 +346,8 @@ for (const [type, seed] of [
     const contents = await readResponseRecord(await readDriveContents(api, project.id));
     const folder = readRecordRows(contents, "folders").find(entry => entry.name === "מהאדריכל");
     if (typeof folder?.id !== "string") throw new Error("Missing architect folder");
-    const line = await createCatalogueFixture({
-      price: "125.50",
-      description: "QA mechanical unit",
-    });
-    const buffer = architectPlanPdf(line.sku);
+    const expected = await measuredPlan(type);
+    const { buffer } = expected;
     const statusPath = `/quotation/project/${project.id}/architect-analysis`;
     const uploadUrl = new URL(`/project-drive/${project.id}/files`, URLS.BACKEND);
     uploadUrl.searchParams.set("folderId", folder.id);
@@ -299,6 +356,7 @@ for (const [type, seed] of [
       multipart: { files: { name: "floor-plan.pdf", mimeType: "application/pdf", buffer } },
     });
     expect(uploaded.status()).toBe(201);
+    expect(uploaded.headers()["x-genair-architect-draft"]).toBe("queued");
     const [{ id: sourceId }] = await uploaded.json();
     const initial = await readResponseRecord(await api.send(HTTP_METHODS.GET, statusPath));
     expect(["queued", "running"]).toContain(initial.state);
@@ -313,7 +371,7 @@ for (const [type, seed] of [
     await expect(statusView.getByRole("status")).toHaveText("טיוטת הצעת המחיר מוכנה", {
       timeout: 35000,
     });
-    const receipt = JSON.parse(await readFile(architectReceiptPath(line.sku), "utf8"));
+    const receipt = JSON.parse(await readFile(architectReceiptPath(expected.receiptId), "utf8"));
     expect(receipt).toEqual({
       sourceId,
       sha256: createHash("sha256").update(buffer).digest("hex"),
@@ -327,10 +385,14 @@ for (const [type, seed] of [
     expect(sections).toHaveLength(1);
     const items = readRecordRows(sections[0], "items");
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ catalogueItemId: line.id, description: line.description });
-    expect(Number(items[0].quantity)).toBe(6);
-    expect(Number(items[0].quotedPrice)).toBe(125.5);
-    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(753);
+    expect(items[0]).toMatchObject({
+      catalogueItemId: expected.catalogueItemId,
+      description: expect.stringContaining(expected.description),
+    });
+    if (type === "building") expect(items[0].description).toContain("דירה 24");
+    expect(Number(items[0].quantity)).toBe(expected.quantity);
+    expect(Number(items[0].quotedPrice)).toBe(expected.price);
+    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(expected.total);
     const duplicate = await api.send(
       HTTP_METHODS.POST,
       `/project-drive/${project.id}/architect-draft/retry`,
@@ -357,7 +419,7 @@ for (const [type, seed] of [
     const latest = await readResponseRecord(
       await api.send(HTTP_METHODS.GET, `/quotation/${quoteId}`),
     );
-    expect(Number((latest.totals as { subtotal: string }).subtotal)).toBe(753);
+    expect(Number((latest.totals as { subtotal: string }).subtotal)).toBe(expected.total);
     expect((await listQuotations(api, project.id)).items.map(item => item.id)).toEqual([quoteId]);
     await statusView.getByRole("link", { name: "פתיחת טיוטת הצעת המחיר" }).click();
     await expect(page).toHaveURL(new RegExp(`/quotations/${quoteId}$`));
@@ -368,7 +430,7 @@ test("an unpriced catalogue SKU stays unresolved and never contributes a charge"
   api,
   page,
 }) => {
-  const project = await seedBuilding(api, await seedCustomer(api));
+  const project = await seedStandaloneProject(api, await seedCustomer(api));
   await provisionDrive(api, project.id);
   const folder = readRecordRows(
     await readResponseRecord(await readDriveContents(api, project.id)),
