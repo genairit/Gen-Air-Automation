@@ -64,7 +64,20 @@ const ensureGenericCatalogueItem = async () => {
     await db.end();
   }
 };
-async function measuredPlan(type: "building" | "commercial") {
+async function savedItem(
+  api: TGenAirApi,
+  sku: string,
+): Promise<{ id: string; sku: string; price: string }> {
+  const response = await api.send(
+    HTTP_METHODS.GET,
+    `/catalogue-item/directory?search=${encodeURIComponent(sku)}`,
+  );
+  expect(response.ok()).toBe(true);
+  const item = (await response.json()).items.find((item: { sku: string }) => item.sku === sku);
+  if (!item) throw new Error(`Missing migrated catalogue item ${sku}`);
+  return item;
+}
+async function measuredPlan(api: TGenAirApi, type: "building" | "commercial") {
   await ensureGenericCatalogueItem();
   const receiptId = randomUUID();
   if (type === "building") {
@@ -81,7 +94,7 @@ async function measuredPlan(type: "building" | "commercial") {
   return {
     receiptId,
     buffer: commercialPlanPdf(receiptId, "priced"),
-    catalogueItemId: GENERIC_ITEM_ID,
+    catalogueItemId: (await savedItem(api, "MC-54000")).id,
     description: "יחידה פנימית",
     quantity: 2,
     price: 900,
@@ -347,7 +360,7 @@ for (const [type, seed] of [
     const contents = await readResponseRecord(await readDriveContents(api, project.id));
     const folder = readRecordRows(contents, "folders").find(entry => entry.name === "מהאדריכל");
     if (typeof folder?.id !== "string") throw new Error("Missing architect folder");
-    const expected = await measuredPlan(type);
+    const expected = await measuredPlan(api, type);
     const { buffer } = expected;
     const statusPath = `/quotation/project/${project.id}/architect-analysis`;
     const uploadUrl = new URL(`/project-drive/${project.id}/files`, URLS.BACKEND);
@@ -391,6 +404,7 @@ for (const [type, seed] of [
       description: expect.stringContaining(expected.description),
     });
     if (type === "building") expect(items[0].description).toContain("דירה 24");
+    else expect(items[0].sku).toBe("MC-54000");
     expect(Number(items[0].quantity)).toBe(expected.quantity);
     expect(Number(items[0].quotedPrice)).toBe(expected.price);
     expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(expected.total);
@@ -601,4 +615,70 @@ test("direct Drive plans generate distinct alternative drafts and respect the es
   expect((await listQuotations(api, project.id)).items.map(item => item.id).sort()).toEqual(
     ids.sort(),
   );
+});
+
+test("edited saved catalogue rates determine new building and commercial drafts", async ({
+  api,
+  request,
+}) => {
+  test.setTimeout(120000);
+  const ac = await savedItem(api, "MC-54000");
+  const installation = await savedItem(api, "IN-MC");
+  const setRate = async (id: string, price: string) => {
+    const response = await api.send(HTTP_METHODS.PATCH, `/catalogue-item/${id}`, { price });
+    expect(response.ok()).toBe(true);
+  };
+  const quoted = async (type: "building" | "commercial") => {
+    const customer = await seedCustomer(api);
+    const project = await (type === "building" ? seedBuilding : seedStandaloneProject)(
+      api,
+      customer,
+    );
+    await provisionDrive(api, project.id);
+    const folders = readRecordRows(
+      await readResponseRecord(await readDriveContents(api, project.id)),
+      "folders",
+    );
+    const folder = folders.find(f => f.name === "מהאדריכל");
+    if (typeof folder?.id !== "string") throw new Error("Missing architect folder");
+    const response = await request.post(
+      new URL(`/project-drive/${project.id}/files?folderId=${folder.id}`, URLS.BACKEND).href,
+      {
+        headers: { Authorization: `Bearer ${api.session.accessToken}` },
+        multipart: {
+          files: {
+            name: "catalogue-pricing.pdf",
+            mimeType: "application/pdf",
+            buffer:
+              type === "building"
+                ? buildingPlanPdf(randomUUID())
+                : commercialPlanPdf(randomUUID(), "saved-rate"),
+          },
+        },
+      },
+    );
+    expect(response.status()).toBe(HTTP_STATUS.CREATED);
+    const status = async () =>
+      readResponseRecord(
+        await api.send(HTTP_METHODS.GET, `/quotation/project/${project.id}/architect-analysis`),
+      );
+    await expect.poll(async () => (await status()).state, { timeout: 35000 }).toBe("ready");
+    return readResponseRecord(
+      await api.send(HTTP_METHODS.GET, `/quotation/${(await status()).quotationId}`),
+    );
+  };
+  expect(Number(ac.price)).toBe(7358.4);
+  expect(Number(installation.price)).toBe(7500);
+  try {
+    await setRate(ac.id, "7458.40");
+    await setRate(installation.id, "7517");
+    const [building, commercial] = await Promise.all([quoted("building"), quoted("commercial")]);
+    expect(Number((building.totals as { subtotal: string }).subtotal)).toBe(67741.2);
+    const commercialLine = readRecordRows(readRecordRows(commercial, "sections")[0], "items")[0];
+    expect(commercialLine).toMatchObject({ catalogueItemId: installation.id, sku: "IN-MC" });
+    expect(Number(commercialLine.quotedPrice)).toBe(7517);
+    expect(Number((commercial.totals as { subtotal: string }).subtotal)).toBe(15034);
+  } finally {
+    await Promise.all([setRate(ac.id, ac.price), setRate(installation.id, installation.price)]);
+  }
 });
