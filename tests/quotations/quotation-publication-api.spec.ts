@@ -24,9 +24,11 @@ import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
+import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
 import { readPublication } from "../../src/api/quotation-publication.api.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { seedQuotationDesign } from "../../src/api/quotation-design-fixture.ts";
+import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { TASK_STATUSES, TASK_TYPES } from "../../src/constants/domain.constant.ts";
 import { legacyDriveTree } from "../../src/environment/existing-drive-fixtures.ts";
 import type { IQuotationDocument } from "../../src/interfaces/quotation.interface.ts";
@@ -62,6 +64,7 @@ const text = async (bytes: Buffer): Promise<string> => {
 test("Worker preserves the approved proposal revision through customer delivery and acceptance", async ({
   api,
   apiAs,
+  openPageAs,
 }): Promise<void> => {
   test.setTimeout(PUBLICATION_QA.TEST_MS);
   const fixture = await seedQuotationDesign(api);
@@ -213,6 +216,12 @@ test("Worker preserves the approved proposal revision through customer delivery 
   expect(await readQueue(TASK_STATUSES.WAITING_FOR_RESPONSE)).toMatchObject({
     items: expect.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
   });
+  const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
+  await page.goto(new URL(buildProjectRoute(fixture.project.id), URLS.FRONTEND).href);
+  const currentStage = page
+    .getByRole("list", { name: "שלבי הפרויקט", exact: true })
+    .locator('[aria-current="step"]');
+  await expect(currentStage).toContainText("הצעה");
   const accepted = await api.send(HTTP_METHODS.POST, acceptancePath, {
     version: approved.version,
   });
@@ -220,6 +229,16 @@ test("Worker preserves the approved proposal revision through customer delivery 
   expect(await accepted.json()).toMatchObject([
     { recipient: delivery.recipient, acceptedAt: expect.any(String) },
   ]);
+  await page.reload();
+  await expect(currentStage).toContainText("הזמנה");
+  await openWorkspaceTab(page, "orders");
+  const orders = page.getByRole("tabpanel", { name: "הזמנות", exact: true });
+  await expect(orders.getByText(approved.number, { exact: true })).toBeVisible();
+  await openWorkspaceTab(page, "quotations");
+  const proposals = page.getByRole("tabpanel", { name: "הצעות מחיר", exact: true });
+  await expect(
+    proposals.getByText("אין עדיין הצעות מחיר בפרויקט זה.", { exact: true }),
+  ).toBeVisible();
   expect(await readQueue(TASK_STATUSES.WAITING_FOR_RESPONSE)).toMatchObject({
     items: expect.not.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
   });

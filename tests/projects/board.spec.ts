@@ -163,12 +163,14 @@ test("open a project from the board, change its stage in details, and see the st
   await expect(boardPage.findRow(unrelatedProject.name)).toBeVisible();
 });
 
-test("clicking a board row opens the project page", async ({ page, api }) => {
+test("clicking a board row opens the project page", async ({ page, api }, info) => {
   const boardPage = createBoardPage(page);
   const project = await seedStandaloneProject(api, await seedCustomer(api));
 
   await boardPage.goto();
   await boardPage.searchBox.fill(project.name);
+  await expect(boardPage.findRow(project.name)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("board-desktop.png") });
   await boardPage.findRow(project.name).getByText(project.name).click();
 
   await expect(page).toHaveURL(buildProjectRoute(project.id));
@@ -177,7 +179,7 @@ test("clicking a board row opens the project page", async ({ page, api }) => {
 test.describe("mobile layout", () => {
   test.use(PHONE);
 
-  test("the board lists projects on a phone", async ({ page, api }) => {
+  test("the board lists projects on a phone", async ({ page, api }, info) => {
     const boardPage = createBoardPage(page);
     const project = await seedStandaloneProject(api, await seedCustomer(api));
 
@@ -202,6 +204,7 @@ test.describe("mobile layout", () => {
     await expect(
       page.getByRole("button", { name: project.name }).locator("..").getByRole("combobox"),
     ).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("board-phone.png") });
     await page.getByText(project.name).click();
     await expect(page).toHaveURL(buildProjectRoute(project.id));
   });

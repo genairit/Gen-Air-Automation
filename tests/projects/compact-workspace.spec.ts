@@ -52,6 +52,7 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
           ? buildApartmentRoute(parent.id, project.id)
           : buildProjectRoute(project.id),
       );
+      await openWorkspaceTab(page, "tasks");
       const tabs = page.getByRole("tablist", { name: "לשוניות הפרויקט", exact: true });
       const create = createProjectPage(page).newTaskButton;
       const row = page.getByRole("button", { name: task.title, exact: true });
@@ -61,19 +62,20 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
         rowBox = await row.boundingBox();
       expect(tabBox && createBox && rowBox).toBeTruthy();
       if (width === 1280) {
-        expect(Math.abs(createBox!.y - tabBox!.y)).toBeLessThan(15);
-        const gap =
-          rowBox!.y - Math.max(tabBox!.y + tabBox!.height, createBox!.y + createBox!.height);
+        expect(createBox!.y).toBeGreaterThanOrEqual(tabBox!.y + tabBox!.height);
+        const gap = rowBox!.y - (createBox!.y + createBox!.height);
         expect(gap).toBeGreaterThanOrEqual(0);
         expect(gap).toBeLessThanOrEqual(24);
       }
       await openWorkspaceTab(page, "people");
-      if (width === 390) await page.getByRole("button", { name: "אנשי קשר", exact: true }).click();
-      await expect(page.getByText("אדריכל", { exact: true })).toBeVisible();
-      await expect(page.getByText("מנהל פרויקט", { exact: true })).toBeVisible();
-      await expect(page.getByText("יועץ", { exact: true })).toBeVisible();
-      await expect(page.getByText(contact.name, { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "ערוך אדריכל", exact: true }).click();
+      const people = page.getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true });
+      if (width === 390)
+        await people.getByRole("button", { name: "אנשי קשר", exact: true }).click();
+      await expect(people.getByText("אדריכל", { exact: true })).toBeVisible();
+      await expect(people.getByText("מנהל פרויקט", { exact: true })).toBeVisible();
+      await expect(people.getByText("יועץ", { exact: true })).toBeVisible();
+      await expect(people.getByText(contact.name, { exact: true })).toBeVisible();
+      await people.getByRole("button", { name: "ערוך אדריכל", exact: true }).click();
       await expect(
         page
           .getByRole("dialog")
@@ -85,11 +87,9 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
         true,
       );
       if (width === 1280) {
-        expect(
-          await page
-            .getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true })
-            .evaluate(el => el.scrollHeight - el.clientHeight),
-        ).toBeLessThanOrEqual(1);
+        expect(await people.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(
+          1,
+        );
         expect(
           await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
         ).toBeLessThanOrEqual(1);

@@ -40,7 +40,7 @@ test("catalogue manager creates, edits and archives an item from the Hebrew desk
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(CATALOGUE);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(title(page, TITLE)).toHaveCSS("font-weight", "800");
+  await expect(title(page, TITLE)).toHaveCSS("font-weight", "700");
   await button(page, CREATE).click();
   await expect(title(page, CREATE)).toBeVisible();
   await expect(editor(page)).toBeVisible();
@@ -145,7 +145,7 @@ test("catalogue reader can search and inspect mobile details without write actio
   const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL(CATALOGUE, URLS.FRONTEND).href);
-  await expect(title(page, TITLE)).toHaveCSS("font-size", "28px");
+  await expect(title(page, TITLE)).toHaveCSS("font-size", "20px");
   await expect(button(page, CREATE)).toHaveCount(0);
   await search(page).fill(item.description);
   const target = row(page, item.sku, item.description);
