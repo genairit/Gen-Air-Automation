@@ -30,10 +30,12 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       await expect(boardPage.newProjectButton).toBeEnabled();
 
       const main = page.getByRole("main");
-      await expect(main.locator(":scope > section")).toHaveCount(1);
+      await expect(main.locator("[data-app-viewport]")).toHaveCount(1);
       await expect(main.locator("header")).toHaveCount(1);
-      await expect(main.getByRole("heading")).toHaveCount(0);
-      await expect(main.getByText("פרויקטים", { exact: true })).toHaveCount(0);
+      await expect(
+        main.getByRole("heading", { level: 2, name: "פרויקטי בנייה רוויה", exact: true }),
+      ).toBeVisible();
+      await expect(boardPage.card).toBeVisible();
       await expect(
         main.locator("header").getByText("ניהול פרויקטים ומשימות", { exact: true }),
       ).toBeVisible();
@@ -61,12 +63,10 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       if (viewport.width === VIEWPORTS.DESKTOP.width) {
         const type = await readBoundingBox(boardPage.typeFilter);
         const status = await readBoundingBox(boardPage.statusFilter);
-        expect(search.x).toBeGreaterThan(type.x);
-        expect(type.x).toBeGreaterThan(status.x);
+        expect(type.y).toBeGreaterThanOrEqual(search.y + search.height);
+        expect(search.x).toBeGreaterThan(status.x);
         expect(status.x).toBeGreaterThan(project.x);
-        expect(
-          Math.abs(search.y + search.height / 2 - (project.y + project.height / 2)),
-        ).toBeLessThan(2);
+        expect(project.y + project.height).toBeLessThanOrEqual(type.y);
       } else {
         expect(project.y).toBeGreaterThanOrEqual(search.y + search.height);
       }

@@ -6,15 +6,17 @@ import {
 } from "../../src/api/seed-data.ts";
 
 import { devices } from "@playwright/test";
+import { ROUTES } from "../../src/constants/routes.constant.ts";
 import { createBoardPage } from "../../src/pages/board.page.ts";
+import { createJennyPage } from "../../src/pages/jenny.page.ts";
 import { BOARD_COPY } from "../../src/constants/copy.constant.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
-import { expectSingleResultRow } from "../../src/pages/table.component.ts";
 import { buildProjectStagePath } from "../../src/utilities/api-path.utility.ts";
+import { STAGE_REASON_COPY } from "../../src/constants/stage-reason.constant.ts";
 import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { PROJECT_TYPE_NAMES, PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 
@@ -38,8 +40,9 @@ test("the board has no manager filter and retains project type filtering", async
   await expect(boardPage.statusFilter).toBeVisible();
   await expect(boardPage.searchBox).toBeVisible();
 
-  await boardPage.typeFilter.click();
-  await page.getByRole("option", { name: PROJECT_TYPE_NAMES.COMMERCIAL }).click();
+  await boardPage.typeFilter
+    .getByRole("button", { name: PROJECT_TYPE_NAMES.COMMERCIAL, exact: true })
+    .click();
   await boardPage.searchBox.fill(building.name);
 
   await expect(boardPage.card.getByText(BOARD_COPY.NO_RESULTS)).toBeVisible();
@@ -84,7 +87,7 @@ test("a new project is counted under its status and found by search", async ({ p
   await boardPage.searchBox.fill(project.name);
 
   await expect(boardPage.findRow(project.name)).toBeVisible();
-  await expectSingleResultRow(page);
+  await expect(boardPage.card.getByRole("link")).toHaveCount(1);
 });
 
 test("the board lists buildings but not their apartments", async ({ page, api }) => {
@@ -116,7 +119,7 @@ test("open a project from the board, change its stage in details, and see the st
 
   await boardPage.goto();
   await boardPage.searchBox.fill(project.name);
-  await expectSingleResultRow(page);
+  await expect(boardPage.card.getByRole("link")).toHaveCount(1);
   await expect(boardPage.findRow(project.name).getByRole("combobox")).toHaveCount(0);
   await boardPage.findRow(project.name).click();
   await expect(page).toHaveURL(buildProjectRoute(project.id));
@@ -171,7 +174,7 @@ test("clicking a board row opens the project page", async ({ page, api }, info) 
   await boardPage.searchBox.fill(project.name);
   await expect(boardPage.findRow(project.name)).toBeVisible();
   await page.screenshot({ path: info.outputPath("board-desktop.png") });
-  await boardPage.findRow(project.name).getByText(project.name).click();
+  await boardPage.findRow(project.name).click();
 
   await expect(page).toHaveURL(buildProjectRoute(project.id));
 });
@@ -195,17 +198,101 @@ test.describe("mobile layout", () => {
     await expect(page.getByText(project.name)).toBeVisible();
     await expect(
       page
-        .getByRole("button", { name: project.name })
-        .locator("..")
+        .getByRole("link", { name: project.name, exact: true })
+        .locator("xpath=ancestor::section[1]")
         .getByText(`${PROJECT_PAGE_COPY.STAGE_PREFIX} ${PROJECT_STATUS_NAMES.NOT_STARTED}`, {
           exact: true,
         }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: project.name }).locator("..").getByRole("combobox"),
+      page.getByRole("link", { name: project.name, exact: true }).getByRole("combobox"),
     ).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("board-phone.png") });
     await page.getByText(project.name).click();
     await expect(page).toHaveURL(buildProjectRoute(project.id));
   });
+});
+
+for (const width of [1280, 390]) {
+  test(`responsive board groups buildings, finds addresses and keeps Jenny available at ${width}px`, async ({
+    page,
+    api,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const customer = await seedCustomer(api);
+    const building = await seedBuilding(api, customer);
+    const apartment = await seedApartment(api, building);
+    const board = createBoardPage(page);
+    await board.goto();
+    const second = await seedBuilding(api, customer);
+    await board.searchBox.fill(customer.name);
+    const buildings = board.card.getByRole("region", { name: "פרויקטי בנייה רוויה", exact: true });
+    const link = buildings.getByRole("link", { name: building.name, exact: true });
+    const cards = buildings.getByRole("link");
+    await expect(cards).toHaveCount(2);
+    const other = buildings.getByRole("link", { name: second.name, exact: true });
+    const [a, b] = await Promise.all(
+      [link, other].map(card => card.locator("xpath=ancestor::section[1]").boundingBox()),
+    );
+    if (!a || !b) throw new Error("Building cards missing geometry");
+    if (width === 390) {
+      expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(Math.min(a.height, b.height));
+    } else {
+      expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(Math.min(a.width, b.width));
+    }
+    await board.searchBox.fill(building.code);
+    await expect(cards).toHaveCount(1);
+    await expect(link).toBeVisible();
+    await expect(board.card.getByRole("link", { name: apartment.name, exact: true })).toHaveCount(
+      0,
+    );
+    const target = buildProjectRoute(building.id) + "?tab=apartments";
+    await expect(link).toHaveAttribute("href", target);
+    await link.click();
+    await expect(page).toHaveURL(target);
+    await page.goBack();
+    const project = await api.send(HTTP_METHODS.GET, `/project/${building.id}`);
+    const { address } = (await project.json()) as { address: string };
+    expect(address).toBeTruthy();
+    await board.searchBox.fill(address);
+    await expect(link).toBeVisible();
+    await expect(link.locator("xpath=ancestor::section[1]")).toContainText(address);
+    const jenny = createJennyPage(page);
+    await jenny.openProject(building.name);
+    await expect(jenny.input).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(jenny.dialog).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+}
+
+test("a board card changes stage while preserving the waiting-reason requirement", async ({
+  api,
+  page,
+}) => {
+  const project = await seedStandaloneProject(api, await seedCustomer(api));
+  const board = createBoardPage(page);
+  await board.goto();
+  await board.searchBox.fill(project.name);
+  const stage = (name: string) =>
+    page.getByRole("button", { name: `שינוי שלב עבור ${project.name}: שלב: ${name}`, exact: true });
+  const wait = PROJECT_STATUS_NAMES.WAITING_RESPONSE;
+  const openWaiting = async () => {
+    await stage(PROJECT_STATUS_NAMES.NOT_STARTED).click();
+    await page.getByRole("menuitem", { name: `שלב: ${wait}`, exact: true }).click();
+  };
+  await openWaiting();
+  const reason = page.getByRole("dialog", { name: STAGE_REASON_COPY.TITLE, exact: true });
+  await reason.getByRole("button", { name: STAGE_REASON_COPY.CANCEL }).click();
+  await expect(stage(PROJECT_STATUS_NAMES.NOT_STARTED)).toBeVisible();
+  await openWaiting();
+  await reason.getByRole("textbox").fill("ממתינים לאישור התקציב");
+  await reason.getByRole("button", { name: STAGE_REASON_COPY.CONFIRM }).click();
+  await expect(stage(wait)).toBeVisible();
+  expect((await api.getProject(project.id)).stage.name).toBe(wait);
+  await expect(page).toHaveURL(ROUTES.BOARD);
 });

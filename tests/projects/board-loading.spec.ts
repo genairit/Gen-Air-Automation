@@ -36,15 +36,17 @@ test("the project list shows initial loading and appends its next page on scroll
   } finally {
     release.resolve();
   }
-  const rows = board.card.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(rows).toHaveCount(pageSize);
-  const initialCells = await rows.first().getByRole("cell").allTextContents();
-  await rows.last().scrollIntoViewIfNeeded();
-  await expect.poll(() => rows.count()).toBeGreaterThan(pageSize);
-  await expect(rows.first().getByRole("cell")).toHaveText(initialCells);
-  const projectIdentities = await rows.locator('[role="cell"]:first-child').allTextContents();
-  expect(projectIdentities).toHaveLength(await rows.count());
-  expect(new Set(projectIdentities).size).toBe(projectIdentities.length);
+  const cards = board.card.getByRole("link");
+  const list = board.card.locator('[data-app-scroll-region="list"]');
+  await expect(cards).toHaveCount(pageSize);
+  const readLinks = () =>
+    cards.evaluateAll(elements => elements.map(element => element.getAttribute("href")));
+  const initial = await readLinks();
+  await list.evaluate(element => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => cards.count()).toBeGreaterThan(pageSize);
+  const loaded = await readLinks();
+  expect(loaded).toEqual(expect.arrayContaining(initial));
+  expect(new Set(loaded).size).toBe(loaded.length);
 });
 
 test("a failed project request shows the error and a different search recovers", async ({
