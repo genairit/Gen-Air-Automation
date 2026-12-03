@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
 import { createJennyPage } from "../../src/pages/jenny.page.ts";
+import { createBoardPage } from "../../src/pages/board.page.ts";
 import { isRecord } from "../../src/utilities/guard.utility.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import type { APIResponse, Locator, Page } from "@playwright/test";
@@ -121,14 +122,9 @@ const estimateFromUrl = (page: Page): string => {
 const readEstimate = async (api: TGenAirApi, id: string): Promise<IEstimateResponse> =>
   estimateResponse(await api.send(HTTP_METHODS.GET, `${ESTIMATES}/${id}`), HTTP_STATUS.OK);
 
-const startJenny = async (
-  page: Page,
-  name: string,
-  projectId: string,
-): Promise<ReturnType<typeof createJennyPage>> => {
+const startJenny = async (page: Page, name: string, projectName: string) => {
   const jenny = createJennyPage(page);
-  await page.goto(legacyCreate(projectId));
-  await expect(page.getByRole("form", { name: NEW_ESTIMATE, exact: true })).toBeVisible();
+  await createBoardPage(page).goto();
   await expect(jenny.launcher).toBeVisible();
   await expect(jenny.launcher).toHaveCSS("position", "fixed");
   const launcher = await jenny.launcher.boundingBox();
@@ -138,15 +134,23 @@ const startJenny = async (
   }
   expect(launcher.x).toBeLessThan(50);
   expect(viewport.height - launcher.y - launcher.height).toBeLessThan(110);
-  await jenny.launcher.click();
+  await jenny.openProject(projectName);
+  await jenny.ask("צרי כתב כמויות");
   const nameInput = jenny.dialog.getByLabel(ESTIMATE_NAME);
   const create = jenny.dialog.getByRole("button", { name: "יצירת טיוטה" });
   await expect(nameInput).toBeFocused();
   await expect(create).toBeDisabled();
   await nameInput.fill(name);
+  const created = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname.endsWith(ESTIMATES) &&
+      response.request().method() === HTTP_METHODS.POST,
+  );
   await create.click();
-  await expect(jenny.dialog.getByText("לאיזה פרויקט לשייך את כתב הכמויות?")).toBeVisible();
-  return jenny;
+  const { id } = await estimateResponse(await created, HTTP_STATUS.CREATED);
+  await expect(jenny.dialog.getByRole("button", { name: "המשך לתוכניות" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  return { ...jenny, id };
 };
 
 const chooseOption = async (page: Page, field: Locator, name: string): Promise<void> => {
@@ -162,7 +166,7 @@ const uploadPlan = (
 ): Promise<void> =>
   container.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: bytes });
 
-test("One click opens one project draft with Jenny and an editable document preview", async ({
+test("One click opens one project draft with an editable document preview and no detail launcher", async ({
   api: adminApi,
   apiAs,
   openPageAs,
@@ -202,10 +206,7 @@ test("One click opens one project draft with Jenny and an editable document prev
   await start.click();
   await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
   await expect(nameInput).toBeEditable();
-  await expect(jenny.launcher).toBeVisible();
-  await jenny.launcher.click();
-  await expect(jenny.dialog).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(jenny.launcher).toHaveCount(0);
   await expect(jenny.dialog).toBeHidden();
   const id = estimateFromUrl(page);
   const editor = createEstimateEditorPage(page);
@@ -536,15 +537,16 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
   const sourcePlan = "qa-source.pdf";
   const area = "חדר מלון";
   const provenance = "QA FLOOR 2";
+  const estimateName = "אומדן לפרויקט לבדיקות";
   await page.setViewportSize(MOBILE);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const project = await seedStandaloneProject(api, await seedCustomer(api));
-  const jenny = await startJenny(page, "אומדן לפרויקט לבדיקות", project.id);
+  const jenny = await startJenny(page, estimateName, project.name);
   await expect(jenny.dialog).toHaveAttribute("aria-modal", "true");
   await expect(jenny.dialog).toHaveCSS("direction", "rtl");
   await expect(jenny.dialog).toHaveCSS("width", `${MOBILE.width}px`);
   await expect(jenny.dialog).toHaveCSS("height", `${MOBILE.height}px`);
-  const id = estimateFromUrl(page);
+  const { id } = jenny;
   await jenny.dialog.getByRole("button", { name: "המשך לתוכניות" }).click();
   await expect(jenny.dialog.getByText(PLANS_PROMPT)).toBeVisible();
   await uploadPlan(jenny.dialog, sourcePlan, "application/pdf", JENNY_DRIVE_PDF);
@@ -554,7 +556,8 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
   await expect(jenny.dialog).toBeHidden();
   await expect(jenny.launcher).toBeFocused();
   await page.reload();
-  await jenny.launcher.click();
+  await jenny.openProject(project.name, "estimate");
+  await jenny.dialog.getByRole("button", { name: estimateName, exact: true }).click();
   await expect(jenny.dialog.getByText(PLANS_PROMPT)).toBeVisible();
   await expect(jenny.dialog.getByRole("button", { name: sourcePlan })).toBeVisible();
   await testInfo.attach("jenny-mobile-resume", {
@@ -579,6 +582,8 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
   await finish.click();
   await jenny.dialog.getByRole("button", { name: "עריכת כמויות ותמחור" }).click();
   await expect(jenny.dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(estimatePath(id).replace("?", "\\?")));
+  await expect(jenny.launcher).toHaveCount(0);
 
   await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
   const editor = createEstimateEditorPage(page);
@@ -637,7 +642,7 @@ test("Jenny copies a plan only from the selected project and enforces private es
   const foreign = await registerJennyPdf(otherRoot, "unrelated-source.pdf");
 
   const page = await openPageAs(engineer);
-  const jenny = await startJenny(page, "אומדן לפרויקט", project.id);
+  const jenny = await startJenny(page, "אומדן לפרויקט", project.name);
   await expect(jenny.dialog).toHaveAttribute("aria-modal", "false");
   await jenny.dialog.getByRole("button", { name: "המשך לתוכניות" }).click();
   await expect(jenny.dialog.getByText(PLANS_PROMPT)).toBeVisible();
@@ -649,7 +654,7 @@ test("Jenny copies a plan only from the selected project and enforces private es
   expect(await readFile(await (await download).path())).toEqual(JENNY_DRIVE_PDF);
   await expect(jenny.dialog.getByText(foreign.name)).toHaveCount(0);
 
-  const id = estimateFromUrl(page);
+  const { id } = jenny;
   const saved = await readEstimate(engineerApi, id);
   expect(saved).toMatchObject({
     projectId: project.id,
