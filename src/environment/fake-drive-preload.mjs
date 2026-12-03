@@ -123,7 +123,13 @@ const metadata = id => {
 
 const fixtureChildren = id => {
   loadLegacyFixtures();
-  const created = [...createdMetadata.values()].filter(source => source.parents.includes(id));
+  const created = [...createdMetadata.values()].filter(source => {
+    if (!source.parents.includes(id)) return false;
+    // External test files live in the provider fixture directory and can be deleted outside the app.
+    if (/^qa-external-[a-f0-9-]{36}$/.test(source.id))
+      return existsSync(join(process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR, source.id));
+    return true;
+  });
   const projectId = projectIdFrom(id, "qa-project-");
   if (projectId) {
     return [...created, metadata(nestedFolder(projectId))];
@@ -347,7 +353,11 @@ const fakeMethods = {
   },
   downloadFile: async (id, maxBytes) => {
     const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
-    if (directory && /^qa-upload-\d+$/.test(id) && createdMetadata.has(id)) {
+    if (
+      directory &&
+      /^(qa-upload-\d+|qa-external-[a-f0-9-]{36})$/.test(id) &&
+      createdMetadata.has(id)
+    ) {
       const content = await readFile(join(directory, id));
       if (maxBytes !== undefined && content.length > maxBytes)
         throw new Error("File exceeds download limit");
