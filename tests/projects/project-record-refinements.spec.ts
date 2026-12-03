@@ -5,6 +5,12 @@ import {
   seedStandaloneProject,
 } from "../../src/api/seed-data.ts";
 
+import {
+  buildProjectRoute,
+  buildCustomerRoute,
+  buildApartmentRoute,
+} from "../../src/utilities/route.utility.ts";
+
 import { randomUUID } from "node:crypto";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
@@ -15,11 +21,6 @@ import { mockDriveManagement } from "../../src/mocks/drive-management.mock.ts";
 import { createCatalogueFixture } from "../../src/environment/quotation-fixtures.ts";
 import { openWorkspaceTab, workspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { createQuotation, quotationWrite, saveQuotation } from "../../src/api/quotation.api.ts";
-import {
-  buildProjectRoute,
-  buildCustomerRoute,
-  buildApartmentRoute,
-} from "../../src/utilities/route.utility.ts";
 
 for (const kind of ["standalone", "building", "apartment"] as const) {
   for (const width of [1280, 390]) {
@@ -91,31 +92,25 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
           upper.getByText(project.code, { exact: true }).filter({ visible: true }),
         ).toHaveCount(0);
       }
-      const disclosure = upper.locator("summary").filter({ hasText: /^פרטים נוספים$/ });
+      const disclosure = upper.getByRole("button", { name: "פרטים נוספים", exact: true });
       await expect(disclosure).toBeVisible();
       const stages = upper.getByRole("list", { name: "שלבי הפרויקט", exact: true });
       await expect(stages).toBeVisible();
-      if (width === 1280) {
-        const railBox = await stages.boundingBox();
-        const disclosureBox = await disclosure.boundingBox();
-        if (!railBox || !disclosureBox)
-          throw new Error("Overview header controls were not laid out");
-        expect(Math.max(railBox.y, disclosureBox.y)).toBeLessThan(
-          Math.min(railBox.y + railBox.height, disclosureBox.y + disclosureBox.height),
-        );
-      }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        width,
-      );
-      await page.screenshot({ path: info.outputPath(`compact-header-${kind}-${width}.png`) });
+      const tab = page.locator('[role="tab"][aria-selected="true"]');
+      const geometry = async () =>
+        Promise.all([page.locator("main h1").boundingBox(), tab.boundingBox()]);
+      const before = await geometry();
       await disclosure.click();
-      await expect(upper.locator("details")).toHaveAttribute("open", "");
+      const dialog = page.getByRole("dialog", { name: "פרטים נוספים", exact: true });
+      await expect(dialog).toBeVisible();
+      expect(await geometry()).toEqual(before);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
       await page.screenshot({ path: info.outputPath(`expanded-details-${kind}-${width}.png`) });
-      await disclosure.click();
-      await expect(upper.locator("details")).not.toHaveAttribute("open", "");
+      await dialog.getByRole("button", { name: "סיום", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(await geometry()).toEqual(before);
       if (kind === "standalone") {
         const customerCard = summary.getByRole("link", {
           name: `פתיחת כרטיס לקוח · ${customer.name}`,

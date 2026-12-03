@@ -13,13 +13,20 @@ import {
   buildBrowserApiPattern,
 } from "../../src/utilities/api-path.utility.ts";
 
+import {
+  workspaceTab,
+  openProjectTasks,
+  openWorkspaceTab,
+  projectTasksDialog,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { FAKE_PLACES } from "../../src/constants/fake-places.constant.ts";
 import { buildEditProjectRoute } from "../../src/utilities/route.utility.ts";
 import { createStageReasonDialog } from "../../src/pages/stage-reason.component.ts";
-import { openWorkspaceTab, workspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { PROJECT_TYPE_NAMES, PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 
 const TIMELINE_ENTRIES_AFTER_CREATION = 1;
@@ -42,19 +49,15 @@ test("a standalone project page shows its header, intake, customer, team, tasks 
   const summary = page.getByRole("region", { name: "פרטים", exact: true });
   await expect(summary.getByText(customer.name, { exact: true })).toBeVisible();
   await expect(summary.getByText(project.code, { exact: true })).toBeVisible();
-  await openWorkspaceTab(page, "tasks");
-  await expect(
-    page
-      .getByRole("tabpanel", { name: "משימות", exact: true })
-      .getByText(task.title, { exact: true }),
-  ).toBeVisible();
+  await openProjectTasks(page);
+  const tasks = projectTasksDialog(page);
+  await expect(tasks.getByText(task.title, { exact: true })).toBeVisible();
+  await tasks.getByRole("button", { name: "סיום", exact: true }).click();
   await openWorkspaceTab(page, "details");
-  const intake = projectPage
-    .heading(project.name)
-    .locator("xpath=ancestor::section[1]")
-    .locator("details[open]");
+  const intake = projectDetailsDialog(page);
   await expect(intake.getByText(FAKE_PLACES[0].formattedAddress, { exact: true })).toBeVisible();
   await expect(intake.getByText(customer.name, { exact: true })).toBeVisible();
+  await intake.getByRole("button", { name: "סיום", exact: true }).click();
   await openWorkspaceTab(page, "people");
   await expect(page.getByText(PROJECT_PAGE_COPY.TEAM_TITLE)).toBeVisible();
   await openWorkspaceTab(page, "history");
@@ -73,8 +76,10 @@ test("a building page shows the inherited values and its apartments", async ({ p
 
   await expect(projectPage.heading(building.name)).toBeVisible();
   await openWorkspaceTab(page, "details");
-  await expect(page.getByText(PROJECT_PAGE_COPY.BUILDING_INHERITED)).toBeVisible();
-  await expect(page.getByText(PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING)).not.toHaveCount(0);
+  const details = projectDetailsDialog(page);
+  await expect(details.getByText(PROJECT_PAGE_COPY.BUILDING_INHERITED)).toBeVisible();
+  await expect(details.getByText(PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING).first()).toBeVisible();
+  await details.getByRole("button", { name: "סיום", exact: true }).click();
   await openWorkspaceTab(page, "apartments");
   await expect(projectPage.addApartmentButton).toBeVisible();
   await expect(projectPage.findApartmentRow(apartment.name)).toBeVisible();
@@ -156,16 +161,17 @@ test("project workspace keeps the shell in view and restores the tab on refresh 
   const project = await seedStandaloneProject(api, await seedCustomer(api));
   await page.setViewportSize({ width: 1280, height: 800 });
   await createProjectPage(page).goto(project.id);
-  await openWorkspaceTab(page, "tasks");
-  await expect(workspaceTab(page, "tasks")).toHaveAttribute("aria-selected", "true");
-  await workspaceTab(page, "tasks").focus();
+  await expect(workspaceTab(page, "tasks")).toHaveCount(0);
+  await openWorkspaceTab(page, "orders");
+  await expect(workspaceTab(page, "orders")).toHaveAttribute("aria-selected", "true");
+  await workspaceTab(page, "orders").focus();
   await page.keyboard.press("ArrowLeft");
   await expect(workspaceTab(page, "files")).toBeFocused();
   await expect(page.getByRole("tabpanel", { name: "קבצים", exact: true })).toBeVisible();
   await page.reload();
   await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
-  await expect(workspaceTab(page, "tasks")).toHaveAttribute("aria-selected", "true");
+  await expect(workspaceTab(page, "orders")).toHaveAttribute("aria-selected", "true");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
     .toBeLessThanOrEqual(1);

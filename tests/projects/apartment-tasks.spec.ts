@@ -8,6 +8,13 @@ import {
   seedStandaloneProject,
 } from "../../src/api/seed-data.ts";
 
+import {
+  workspaceTab,
+  openProjectTasks,
+  openWorkspaceTab,
+  projectTasksDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createTaskFormPage } from "../../src/pages/tasks.page.ts";
@@ -23,26 +30,28 @@ import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
 import { createUniqueName } from "../../src/utilities/test-data.utility.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { buildImportRow } from "../../src/utilities/apartment-import.utility.ts";
-import { openWorkspaceTab, workspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { uploadApartments, readBuildingApartments } from "../../src/api/apartment-import.api.ts";
 
 const TASKS_TITLE = "משימות הפרויקט";
 
 const expectDefaultWorkspace = async (page: Page) => {
   await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
-  const tasks = page.getByRole("tabpanel", { name: "משימות", exact: true });
+  const tasks = projectTasksDialog(page);
   const files = page.getByRole("tabpanel", { name: "קבצים", exact: true });
+  await expect(workspaceTab(page, "tasks")).toHaveCount(0);
   await expect(tasks).toBeHidden();
   await expect(files).toBeHidden();
-  await openWorkspaceTab(page, "tasks");
+  await openProjectTasks(page);
   await expect(tasks).toBeInViewport();
   await expect(tasks.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
+  await tasks.getByRole("button", { name: "סיום", exact: true }).click();
+  await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
   await openWorkspaceTab(page, "files");
   await expect(files).toBeVisible();
   await expect(tasks).toBeHidden();
 };
 
-test("building, standalone and apartment overviews switch directly to tasks and files", async ({
+test("building, standalone and apartment overviews open tasks and switch to files", async ({
   page,
   api,
 }) => {
@@ -74,8 +83,9 @@ test("apartment task card scopes tasks and creates General and Planning work del
   const secondTask = await seedTask(api, { link: linkToProject(second) });
 
   await createApartmentPage(page).goto(building.id, first.id);
-  await openWorkspaceTab(page, "tasks");
-  const tasksCard = page.getByRole("region", { name: TASKS_TITLE, exact: true });
+  await openProjectTasks(page);
+  const tasks = projectTasksDialog(page);
+  const tasksCard = tasks.getByRole("region", { name: TASKS_TITLE, exact: true });
   await expect(tasksCard.getByText(firstTask.title, { exact: true })).toBeVisible();
   await expect(tasksCard.getByText(buildingTask.title, { exact: true })).toHaveCount(0);
   await expect(tasksCard.getByText(secondTask.title, { exact: true })).toHaveCount(0);
@@ -83,7 +93,7 @@ test("apartment task card scopes tasks and creates General and Planning work del
   await expect(page).toHaveURL(new RegExp(`/tasks/${firstTask.id}$`));
 
   await createApartmentPage(page).goto(building.id, first.id);
-  await openWorkspaceTab(page, "tasks");
+  await openProjectTasks(page);
   await createProjectPage(page).newTaskButton.click();
   await page.getByRole("menuitem", { name: /כללי/ }).click();
   const form = createTaskFormPage(page);
@@ -97,7 +107,7 @@ test("apartment task card scopes tasks and creates General and Planning work del
     .fill("תיאום עבודה בדירה");
   await form.saveButton.click();
   await expect(page.getByRole("status").getByRole("link", { name: "פתיחת המשימה" })).toBeVisible();
-  await expect(page).toHaveURL(`${buildApartmentRoute(building.id, first.id)}?tab=tasks`);
+  await expect(page).toHaveURL(buildApartmentRoute(building.id, first.id));
   expect((await api.getProjectTasks(first.id)).items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ title: newTitle, taskType: TASK_TYPES.GENERAL }),
@@ -105,19 +115,13 @@ test("apartment task card scopes tasks and creates General and Planning work del
   );
 
   await createApartmentPage(page).goto(building.id, second.id);
-  await openWorkspaceTab(page, "tasks");
-  await expect(
-    page.getByRole("region", { name: TASKS_TITLE, exact: true }).getByText(secondTask.title),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: TASKS_TITLE, exact: true }).getByText(firstTask.title),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: TASKS_TITLE, exact: true }).getByText(newTitle),
-  ).toHaveCount(0);
+  await openProjectTasks(page);
+  await expect(tasksCard.getByText(secondTask.title)).toBeVisible();
+  await expect(tasksCard.getByText(firstTask.title)).toHaveCount(0);
+  await expect(tasksCard.getByText(newTitle)).toHaveCount(0);
 
   await createApartmentPage(page).goto(building.id, first.id);
-  await openWorkspaceTab(page, "tasks");
+  await openProjectTasks(page);
   await createProjectPage(page).newTaskButton.click();
   await page.getByRole("menuitem", { name: /תכנון/ }).click();
   const planningTitle = createUniqueName("תכנון דירה");
@@ -125,7 +129,7 @@ test("apartment task card scopes tasks and creates General and Planning work del
   await form.form.getByPlaceholder(TASK_FORM_COPY.DESCRIPTION_PLACEHOLDER).fill("תכנון הדירה");
   await form.saveButton.click();
   await expect(page.getByRole("status").getByRole("link", { name: "פתיחת המשימה" })).toBeVisible();
-  await expect(page).toHaveURL(`${buildApartmentRoute(building.id, first.id)}?tab=tasks`);
+  await expect(page).toHaveURL(buildApartmentRoute(building.id, first.id));
   expect((await api.getProjectTasks(first.id)).items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -144,15 +148,17 @@ test("Excel-imported apartment remains empty after reimport", async ({ page, api
   const [imported] = await readBuildingApartments(api, building.id);
   const apartment = await api.getProject(imported.id);
   await createApartmentPage(page).goto(building.id, apartment.id);
-  await openWorkspaceTab(page, "tasks");
-  const tasksCard = page.getByRole("region", { name: TASKS_TITLE, exact: true });
+  await openProjectTasks(page);
+  const tasksCard = projectTasksDialog(page).getByRole("region", {
+    name: TASKS_TITLE,
+    exact: true,
+  });
   await expect(tasksCard.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
   expect((await api.getProjectTasks(apartment.id)).items).toEqual([]);
   expect((await uploadApartments(api, building.id, [row])).counts.existing).toBe(1);
   await page.reload();
-  await expect(
-    page.getByRole("region", { name: TASKS_TITLE, exact: true }).getByText("אין משימות עדיין"),
-  ).toBeVisible();
+  await openProjectTasks(page);
+  await expect(tasksCard.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
   expect((await api.getProjectTasks(apartment.id)).items).toEqual([]);
 });
 
@@ -172,7 +178,7 @@ test("apartment hides task card and task requests without tasks read permission"
       const page = await openPageAs(TEST_USERS[finance]);
       const taskRequests: string[] = [];
       page.on("request", request => {
-        if (/^\/api\/(task|engineering-file)\//.test(new URL(request.url()).pathname)) {
+        if (/^\/api\/(task|engineering-file)(?:\/|$)/.test(new URL(request.url()).pathname)) {
           taskRequests.push(request.url());
         }
       });
@@ -180,6 +186,9 @@ test("apartment hides task card and task requests without tasks read permission"
       await expect(page.getByText(apartment.code)).toBeVisible();
       await expect(page.getByRole("tab", { name: "משימות", exact: true })).toHaveCount(0);
       await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
+      await expect(
+        page.getByRole("button", { name: "הצגת הכול · משימה", exact: true }),
+      ).toHaveCount(0);
       await expect(page.getByRole("region", { name: "רשימת בדיקה", exact: true })).toHaveCount(0);
       await expect(page.getByRole("region", { name: TASKS_TITLE })).toHaveCount(0);
       expect(taskRequests).toEqual([]);
