@@ -82,8 +82,8 @@ for (const width of [1280, 390]) {
     if (!workCard || !detailsCard) throw new Error("Overview cards were not rendered");
     if (width === 1280) expect(detailsCard.x).toBeLessThan(workCard.x);
     else expect(detailsCard.y).toBeGreaterThan(workCard.y);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
     );
     await page.screenshot({ path: info.outputPath(`project-overview-${width}.png`) });
     await overview

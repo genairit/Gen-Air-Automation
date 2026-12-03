@@ -47,11 +47,11 @@ const estimatePath = (id: string): string => `${ESTIMATES}?estimate=${id}`;
 const draftRow = (list: Locator, name: string): Locator =>
   list.getByRole("button", { name: `${name} · טיוטה`, exact: true });
 
-const expectLargeHeading = async (heading: Locator, size: number): Promise<void> => {
+const expectEstimateHeading = async (heading: Locator, size: number): Promise<void> => {
   await expect(heading).toBeVisible();
   await expect(heading).toHaveCSS("direction", "rtl");
   await expect(heading).toHaveCSS("font-size", `${size}px`);
-  await expect(heading).toHaveCSS("font-weight", "800");
+  await expect(heading).toHaveCSS("font-weight", "700");
 };
 
 const expectCompactEditActions = async (page: Page): Promise<void> => {
@@ -238,7 +238,7 @@ test("One click opens one project draft from the overview with an editable docum
   await expect(editor.document).toContainText("₪50.00");
   await page.getByRole("button", { name: "שמירת שינויים", exact: true }).click();
   await expect(page.getByRole("button", { name: "עריכת כתב כמויות", exact: true })).toBeVisible();
-  await expectLargeHeading(page.getByRole("heading", { name, exact: true }), 32);
+  await expectEstimateHeading(page.getByRole("heading", { name, exact: true }), 26.4);
   await page.reload();
   await expect(editor.document).toContainText("₪50.00");
   await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
@@ -325,7 +325,7 @@ test("An engineer opens a linked bill and edits a saved estimate and its catalog
   await page.getByRole("button", { name: RETURN_TO_BILLS }).click();
   const estimateList = billPanel(page);
   await estimateList.getByText(name, { exact: true }).click();
-  await expectLargeHeading(page.getByRole("heading", { name, exact: true }), 32);
+  await expectEstimateHeading(page.getByRole("heading", { name, exact: true }), 26.4);
   await expectCompactEditActions(page);
   await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
   await page.getByRole("textbox", { name: ESTIMATE_NAME }).fill(revisedName);
@@ -424,7 +424,7 @@ test("A narrow RTL project tab, create form and detail keep the name and status 
 
   await page.goto(legacyCreate(project.id));
   const form = page.getByRole("form", { name: NEW_ESTIMATE, exact: true });
-  await expectLargeHeading(page.getByRole("heading", { name: NEW_ESTIMATE, exact: true }), 28);
+  await expectEstimateHeading(page.getByRole("heading", { name: NEW_ESTIMATE, exact: true }), 20);
   await expect(list).toBeHidden();
   await expect(form).toHaveCSS("direction", "rtl");
   await expect(form.getByRole("textbox", { name: ESTIMATE_NAME })).toBeFocused();
@@ -436,7 +436,7 @@ test("A narrow RTL project tab, create form and detail keep the name and status 
   await form.getByRole("button", { name: "ביטול", exact: true }).click();
 
   await list.getByText(name, { exact: true }).click();
-  await expectLargeHeading(page.getByRole("heading", { name, exact: true }), 28);
+  await expectEstimateHeading(page.getByRole("heading", { name, exact: true }), 20);
   await expect(createEstimateEditorPage(page).document).toBeVisible();
   await expectCompactEditActions(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(MOBILE.width);
