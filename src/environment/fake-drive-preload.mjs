@@ -306,6 +306,7 @@ const fakeMethods = {
     if (directory) {
       await mkdir(directory, { recursive: true });
       const content = await readFile(localPath);
+      await writeFile(join(directory, id), content);
       const bytes = content.length;
       const sha256 = createHash("sha256").update(content).digest("hex");
       await appendFile(
@@ -343,7 +344,14 @@ const fakeMethods = {
 
     return parentIds.flatMap(fixtureChildren);
   },
-  downloadFile: async id => {
+  downloadFile: async (id, maxBytes) => {
+    const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
+    if (directory && /^qa-upload-\d+$/.test(id) && createdMetadata.has(id)) {
+      const content = await readFile(join(directory, id));
+      if (maxBytes !== undefined && content.length > maxBytes)
+        throw new Error("File exceeds download limit");
+      return content;
+    }
     const contentByPrefix = {
       [JENNY_PDF.FILE_PREFIX]: JENNY_DRIVE_PDF,
       "qa-plan-": Buffer.from("%PDF-1.4\nQA plan\n"),

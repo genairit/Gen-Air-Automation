@@ -11,7 +11,7 @@ import { isRecord } from "../utilities/guard.utility.ts";
 import { HTTP_METHODS } from "../constants/http.constant.ts";
 import { QUOTATION } from "../constants/quotation.constant.ts";
 import { PAYMENT_TERMS } from "../constants/domain.constant.ts";
-import { seedCustomer, seedStandaloneProject } from "./seed-data.ts";
+import { seedCustomer, seedPrivateProject } from "./seed-data.ts";
 import { createCatalogueFixture } from "../environment/quotation-fixtures.ts";
 
 const requireId = (value: unknown): string => {
@@ -23,7 +23,7 @@ const requireId = (value: unknown): string => {
 
 export const createSupplierPurchasingProject = async (api: TGenAirApi) => {
   const customer = await seedCustomer(api);
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const catalogue = await createCatalogueFixture();
   const materialCode = `SUP-QA-${randomUUID().toUpperCase()}`;
   const materialResponse = await api.send(HTTP_METHODS.POST, "/material", {

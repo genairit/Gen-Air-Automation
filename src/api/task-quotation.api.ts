@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import type { TGenAirApi } from "./gen-air-api.ts";
 import { TASK_TYPES } from "../constants/domain.constant.ts";
 import { HTTP_METHODS } from "../constants/http.constant.ts";
-import { seedCustomer, seedStandaloneProject } from "./seed-data.ts";
+import { seedCustomer, seedPrivateProject } from "./seed-data.ts";
 
 export interface ITaskQuotationResult {
   created: boolean;
@@ -31,7 +31,7 @@ export const seedTaskQuotationScenario = async (
   api: TGenAirApi,
 ): Promise<ITaskQuotationScenario> => {
   const customer = await seedCustomer(api);
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const task = await api.createTask({
     projectId: project.id,
     taskType: TASK_TYPES.QUOTATION,
