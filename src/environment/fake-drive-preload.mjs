@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import { JENNY_PDF } from "../constants/jenny.constant.ts";
 import { JENNY_DRIVE_PDF } from "./jenny-drive-fixture.ts";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { PUBLICATION_EFFECT } from "../constants/quotation-publication.constant.ts";
 
 const originalLoad = Module._load;
@@ -306,6 +306,7 @@ const fakeMethods = {
     if (directory) {
       await mkdir(directory, { recursive: true });
       const content = await readFile(localPath);
+      await writeFile(join(directory, id), content);
       const bytes = content.length;
       const sha256 = createHash("sha256").update(content).digest("hex");
       await appendFile(
@@ -331,6 +332,7 @@ const fakeMethods = {
       /^qa-project-[0-9a-f-]+$/.test(id) &&
       existsSync(join(directory, `fail-list-${id}`))
     ) {
+      await unlink(join(directory, `fail-list-${id}`));
       throw new Error("Fake Drive folder listing failed");
     }
     return fixtureChildren(id).map(displayItem);
@@ -343,7 +345,14 @@ const fakeMethods = {
 
     return parentIds.flatMap(fixtureChildren);
   },
-  downloadFile: async id => {
+  downloadFile: async (id, maxBytes) => {
+    const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
+    if (directory && /^qa-upload-\d+$/.test(id) && createdMetadata.has(id)) {
+      const content = await readFile(join(directory, id));
+      if (maxBytes !== undefined && content.length > maxBytes)
+        throw new Error("File exceeds download limit");
+      return content;
+    }
     const contentByPrefix = {
       [JENNY_PDF.FILE_PREFIX]: JENNY_DRIVE_PDF,
       "qa-plan-": Buffer.from("%PDF-1.4\nQA plan\n"),

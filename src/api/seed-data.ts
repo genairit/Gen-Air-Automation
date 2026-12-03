@@ -140,6 +140,18 @@ export const seedProject = async (
   return api.createProject(buildProjectInput({ ...options, projectTypeId: projectType.id }));
 };
 
+export const seedPrivateProject = async (
+  api: TGenAirApi,
+  customer: ICustomer,
+): Promise<IProject> => {
+  const type = await api.findProjectType(PROJECT_TYPE_NAMES.PRIVATE_CLIENT);
+  return api.createProject({
+    ...buildProjectInput({ customer, projectTypeId: type.id }),
+    customerFloor: 1,
+    customerApartment: "1",
+  });
+};
+
 export const seedBuilding = (api: TGenAirApi, customer: ICustomer): Promise<IProject> =>
   seedProject(api, { customer, projectTypeName: PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING });
 
