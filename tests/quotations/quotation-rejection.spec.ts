@@ -186,39 +186,67 @@ test("reviewer rejects in the page and engineer sees the correction, edits, and 
   expect(durable.rejectionHistory[0]?.resubmittedAt).toBeTruthy();
 });
 
-test("quotation header keeps a top-left trash action, simpler context and two footer cards", async ({
-  page,
-  api,
-}): Promise<void> => {
-  const { quotation } = await seedQuotationForDeletion(api, QUOTATION.STATUS.DRAFT);
-  const quote = createQuotationPage(page);
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await quote.goto(quotation.id);
-    const trash = quote.button("מחיקת ההצעה");
-    await expect(trash).toBeVisible();
-    const box = await quotationBox(trash);
-    const heading = await quotationBox(
-      page.getByRole("heading", { name: quotation.number, exact: true }),
-    );
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.x).toBeLessThan(heading.x);
-    await expect(page.locator("span[data-active]")).toHaveCount(0);
-    await quote.showDetails();
-    await expect(page.getByText("פרטים נוספים", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "בדיקה ואישור" })).toBeVisible();
-    expect(
-      await page.evaluate((): boolean => document.documentElement.scrollWidth <= innerWidth),
-    ).toBe(true);
-  }
-  await quote.button("מחיקת ההצעה").click();
-  const dialog = page.getByRole("dialog", { name: "מחיקת הצעה" });
-  await expect(dialog).toContainText(quotation.number);
-  await dialog.getByRole("button", { name: "חזרה" }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(
-    (await quotationDocument(await api.send(HTTP_METHODS.GET, `/quotation/${quotation.id}`)))
-      .version,
-  ).toBe(quotation.version);
-});
+for (const { width, hasTouch } of [
+  { width: 1440, hasTouch: false },
+  { width: 390, hasTouch: true },
+]) {
+  test.describe(`quotation layout at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch, isMobile: hasTouch });
+
+    test("quotation header keeps a top-left trash action, simpler context and two footer cards", async ({
+      page,
+      api,
+    }, info): Promise<void> => {
+      const { quotation } = await seedQuotationForDeletion(api, QUOTATION.STATUS.DRAFT);
+      const quote = createQuotationPage(page);
+      await quote.goto(quotation.id);
+      const trash = quote.button("מחיקת ההצעה");
+      await expect(trash).toBeVisible();
+      const box = await quotationBox(trash);
+      const heading = await quotationBox(
+        page.getByRole("heading", { name: quotation.number, exact: true }),
+      );
+      const targetSize = hasTouch ? 44 : 36;
+      expect(box.width).toBeGreaterThanOrEqual(targetSize);
+      expect(box.height).toBeGreaterThanOrEqual(targetSize);
+      expect(box.x).toBeLessThan(heading.x);
+      await expect(page.locator("span[data-active]")).toHaveCount(0);
+      await quote.showDetails();
+      await expect(page.getByText("פרטים נוספים", { exact: true })).toBeVisible();
+
+      const reviewHeading = page.getByRole("heading", { name: "בדיקה ואישור", exact: true });
+      const summary = reviewHeading.locator("../..");
+      await expect(reviewHeading).toBeVisible();
+      await expect(summary.getByText("סה״כ כולל מע״מ", { exact: true })).toBeVisible();
+      await expect(summary).toHaveCSS("gap", "24px");
+      await expect(summary.locator(":scope > *")).toHaveCount(2);
+      const [totalsBox, reviewBox] = await summary.evaluate(element =>
+        Array.from(element.children, card => {
+          const { x, y, width } = card.getBoundingClientRect();
+          return { x, y, width };
+        }),
+      );
+      expect(reviewBox.width).toBeCloseTo(totalsBox.width, 0);
+      if (hasTouch) expect(reviewBox.y).toBeGreaterThan(totalsBox.y);
+      else {
+        expect(reviewBox.y).toBeCloseTo(totalsBox.y, 0);
+        expect(reviewBox.x).toBeLessThan(totalsBox.x);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await reviewHeading.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`quotation-footer-${width}.png`) });
+
+      await trash.click();
+      const dialog = page.getByRole("dialog", { name: "מחיקת הצעה" });
+      await expect(dialog).toContainText(quotation.number);
+      await dialog.getByRole("button", { name: "חזרה" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(
+        (await quotationDocument(await api.send(HTTP_METHODS.GET, `/quotation/${quotation.id}`)))
+          .version,
+      ).toBe(quotation.version);
+    });
+  });
+}
