@@ -248,6 +248,13 @@ const publicationMethods = {
       md5: expectedMd5,
     });
   },
+  downloadPublishedRevision: async (fileId, revisionId) => {
+    const revision = publicationRevisions.get(revisionId);
+    if (!revision?.retained || revision.fileId !== fileId) {
+      throw new Error("Fake Drive revision has not been retained");
+    }
+    return readFile(join(publicationDirectory(), `${fileId}-${revisionId}.pdf`));
+  },
   movePublicationFile: async (fileId, sourceParents, destinationId) => {
     assertPublicationRunning();
     const source = metadata(fileId);

@@ -24,6 +24,7 @@ import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
+import { createQuotationPage } from "../../src/pages/quotation.page.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { PROJECT_TYPE_NAMES } from "../../src/constants/domain.constant.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
@@ -85,6 +86,19 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
       projectId: project.id,
       status: QUOTATION.STATUS.DRAFT,
     });
+    const offerType = page.getByRole("combobox", { name: "סוג הצעה לדירה", exact: true });
+    if (kind === "apartment") {
+      await page.setViewportSize({ width: 1680, height: 1000 });
+      await expect(page.getByRole("article", { name: "מסמך ההצעה", exact: true })).toBeVisible();
+      await createQuotationPage(page).select("סוג הצעה לדירה", "upgrade");
+      await page.reload();
+      await expect(offerType).toHaveText("שדרוג");
+      const upgraded = await api.send(HTTP_METHODS.GET, `/quotation/${saved.id}`);
+      expect(upgraded.ok()).toBe(true);
+      expect(await upgraded.json()).toMatchObject({ apartmentOfferType: "upgrade" });
+    } else {
+      await expect(offerType).toHaveCount(0);
+    }
     await page.getByRole("link", { name: /חזרה להצעות מחיר/ }).click();
     await expect(page).toHaveURL(returnUrl);
     await expect(
@@ -119,7 +133,7 @@ test("each linked record has one card with its recipient, current total and last
   expect(summary.status()).toBe(200);
   const rows: { items: { id: string; updatedAt: string }[] } = await summary.json();
   for (const [document, status] of [
-    [order, "הזמנה"],
+    [order, QUOTATION.STATUS_COPY.APPROVED],
     [multiBrand, "טיוטה"],
   ] as const) {
     const button = panel.getByRole("button", {

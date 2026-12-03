@@ -29,6 +29,7 @@ const CREATE_BILL = "יצירת כתב כמויות";
 const EMPTY_BILLS = "עדיין אין כתבי כמויות בפרויקט זה";
 const RETURN_TO_BILLS = "חזרה לכתבי הכמויות בפרויקט";
 const projectBills = (id: string): string => `/projects/${id}?tab=estimates`;
+const legacyCreate = (id: string): string => `${ESTIMATES}?createForProject=${id}`;
 const billPanel = (page: Page): Locator =>
   page.getByRole("tabpanel", { name: ESTIMATE_TAB, exact: true });
 const PLANS_PROMPT = "אילו תוכניות נצרף לכתב הכמויות?";
@@ -126,8 +127,7 @@ const startJenny = async (
   projectId: string,
 ): Promise<ReturnType<typeof createJennyPage>> => {
   const jenny = createJennyPage(page);
-  await page.goto(projectBills(projectId));
-  await page.getByRole("button", { name: CREATE_BILL, exact: true }).click();
+  await page.goto(legacyCreate(projectId));
   await expect(page.getByRole("form", { name: NEW_ESTIMATE, exact: true })).toBeVisible();
   await expect(jenny.launcher).toBeVisible();
   await expect(jenny.launcher).toHaveCSS("position", "fixed");
@@ -162,13 +162,12 @@ const uploadPlan = (
 ): Promise<void> =>
   container.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: bytes });
 
-test("An engineer creates a project estimate and manages catalogue items without Jenny or area setup", async ({
+test("One click opens one project draft with Jenny and an editable document preview", async ({
   api: adminApi,
   apiAs,
   openPageAs,
 }, testInfo) => {
   const name = "אומדן ידני עצמאי";
-  const cancelledName = "אומדן שבוטל";
   const existingName = "אומדן הנדסי נוסף";
   const customer = await seedCustomer(adminApi);
   const project = await seedStandaloneProject(adminApi, customer);
@@ -179,9 +178,7 @@ test("An engineer creates a project estimate and manages catalogue items without
   const page = await openPageAs(engineer);
   const jenny = createJennyPage(page);
   const start = page.getByRole("button", { name: CREATE_BILL, exact: true });
-  const form = page.getByRole("form", { name: NEW_ESTIMATE, exact: true });
-  const nameInput = form.getByRole("textbox", { name: ESTIMATE_NAME });
-  const create = form.getByRole("button", { name: "יצירת כתב כמויות" });
+  const nameInput = page.getByRole("textbox", { name: ESTIMATE_NAME });
   const estimateList = billPanel(page);
 
   await estimateResponse(
@@ -203,48 +200,38 @@ test("An engineer creates a project estimate and manages catalogue items without
   await expect(estimateList.getByRole("heading")).toHaveCount(0);
   await expect(estimateList.getByText(existingName, { exact: true })).toHaveCount(0);
   await start.click();
-  await expectLargeHeading(page.getByRole("heading", { name: NEW_ESTIMATE, exact: true }), 32);
-  await expect(form.getByRole("combobox", { name: "פרויקט (אופציונלי)", exact: true })).toHaveCount(
-    0,
-  );
-  await expect(nameInput).toBeFocused();
-  await expect(create).toBeDisabled();
-  await nameInput.fill("   ");
-  await expect(create).toBeDisabled();
-  await nameInput.fill(cancelledName);
-  await form.getByRole("button", { name: "ביטול", exact: true }).click();
-  await page.getByRole("button", { name: "יציאה ללא שמירה", exact: true }).click();
-  await expect(form).toBeHidden();
-  await expect(estimateList.getByText(EMPTY_BILLS, { exact: true })).toBeVisible();
-  await expect(start).toBeFocused();
-
-  await start.click();
-  await expect(nameInput).toBeFocused();
+  await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
+  await expect(nameInput).toBeEditable();
+  await expect(jenny.launcher).toBeVisible();
+  await jenny.launcher.click();
+  await expect(jenny.dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(jenny.dialog).toBeHidden();
+  const id = estimateFromUrl(page);
+  const editor = createEstimateEditorPage(page);
+  await expect(editor.document).toBeVisible();
   await testInfo.attach("manual-estimate-desktop-create", {
     body: await page.screenshot(),
     contentType: "image/png",
   });
-  await expect(nameInput).toHaveValue("");
-  await nameInput.fill(`  ${name}  `);
-  await create.click();
-  await expectLargeHeading(page.getByRole("heading", { name, exact: true }), 32);
-  await expect(jenny.dialog).toBeHidden();
-  const id = estimateFromUrl(page);
-  const editor = createEstimateEditorPage(page);
   expect(await readEstimate(api, id)).toMatchObject({
-    name,
+    version: 1,
     areas: [],
     lines: [],
     status: "draft",
     projectId: project.id,
   });
-  await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
+  const projectDrafts = await api.send(HTTP_METHODS.GET, `${ESTIMATES}?projectId=${project.id}`);
+  expect(projectDrafts.status()).toBe(HTTP_STATUS.OK);
+  expect(await projectDrafts.json()).toMatchObject({ items: [{ id }], nextCursor: null });
+  await nameInput.fill(`  ${name}  `);
   await page.getByRole("button", { name: "הוספת פריט", exact: true }).click();
   await editor.selectCatalogueItem(editor.itemRows.first(), item.sku, item.description);
   await editor.itemRows.first().getByLabel("כמות לאזור אחד").fill("2");
   await expect(editor.document).toContainText("₪50.00");
   await page.getByRole("button", { name: "שמירת שינויים", exact: true }).click();
   await expect(page.getByRole("button", { name: "עריכת כתב כמויות", exact: true })).toBeVisible();
+  await expectLargeHeading(page.getByRole("heading", { name, exact: true }), 32);
   await page.reload();
   await expect(editor.document).toContainText("₪50.00");
   await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
@@ -284,7 +271,6 @@ test("An engineer creates a project estimate and manages catalogue items without
   await expect(openEstimate).toBeVisible();
   await expect(estimateList.getByText(name, { exact: true })).toBeVisible();
   await expect(draftRow(estimateList, existingName)).toHaveCount(0);
-  await expect(draftRow(estimateList, cancelledName)).toHaveCount(0);
   await expect(start).toBeVisible();
   await expect(estimateList.getByRole("heading")).toHaveCount(0);
   await testInfo.attach("manual-estimate-list-card", {
@@ -314,8 +300,7 @@ test("An engineer opens a linked bill and edits a saved estimate and its catalog
   const jenny = createJennyPage(page);
   const form = page.getByRole("form", { name: NEW_ESTIMATE, exact: true });
 
-  await page.goto(projectBills(project.id));
-  await page.getByRole("button", { name: CREATE_BILL, exact: true }).click();
+  await page.goto(legacyCreate(project.id));
   await form.getByRole("textbox", { name: ESTIMATE_NAME }).fill(name);
   await expect(form.getByRole("combobox", { name: "פרויקט (אופציונלי)", exact: true })).toHaveCount(
     0,
@@ -356,6 +341,44 @@ test("An engineer opens a linked bill and edits a saved estimate and its catalog
   });
 });
 
+test("Retrying one-click creation after a lost response reopens the same project draft", async ({
+  api,
+  page,
+}) => {
+  const project = await seedStandaloneProject(api, await seedCustomer(api));
+  await page.goto(projectBills(project.id));
+  const create = page.getByRole("button", { name: CREATE_BILL, exact: true });
+  const createEndpoint = new RegExp(`/api${ESTIMATES}$`);
+  await page.route(createEndpoint, async route => {
+    if (route.request().method() !== HTTP_METHODS.POST) {
+      await route.fallback();
+      return;
+    }
+    const upstream = await route.fetch();
+    expect(upstream.status()).toBe(HTTP_STATUS.CREATED);
+    await route.fulfill({
+      status: HTTP_STATUS.SERVICE_UNAVAILABLE,
+      json: { message: "תשובת השרת לא התקבלה" },
+    });
+  });
+  await create.click();
+  await expect(page.getByRole("alert").filter({ hasText: "תשובת השרת לא התקבלה" })).toBeVisible();
+  const readProjectDrafts = () =>
+    api.send(HTTP_METHODS.GET, `${ESTIMATES}?projectId=${project.id}`);
+  const firstList = await readProjectDrafts();
+  expect(firstList.status()).toBe(HTTP_STATUS.OK);
+  const drafts = await firstList.json();
+  expect(drafts.items).toHaveLength(1);
+  await page.unroute(createEndpoint);
+  await create.click();
+  await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
+  expect(estimateFromUrl(page)).toBe(drafts.items[0].id);
+  await expect(createEstimateEditorPage(page).document).toBeVisible();
+  const secondList = await readProjectDrafts();
+  expect(secondList.status()).toBe(HTTP_STATUS.OK);
+  expect(await secondList.json()).toEqual(drafts);
+});
+
 test("A narrow RTL project tab, create form and detail keep the name and status readable", async ({
   api,
   page,
@@ -387,7 +410,7 @@ test("A narrow RTL project tab, create form and detail keep the name and status 
     contentType: "image/png",
   });
 
-  await page.getByRole("button", { name: CREATE_BILL, exact: true }).click();
+  await page.goto(legacyCreate(project.id));
   const form = page.getByRole("form", { name: NEW_ESTIMATE, exact: true });
   await expectLargeHeading(page.getByRole("heading", { name: NEW_ESTIMATE, exact: true }), 28);
   await expect(list).toBeHidden();
@@ -461,6 +484,18 @@ test("Building and apartment bills use their own project, recover from load erro
   await expect(page.getByRole("heading", { name: apartmentName, exact: true })).toBeVisible();
   await page.getByRole("button", { name: RETURN_TO_BILLS }).click();
   await expect(card).toBeVisible();
+  await page.getByRole("button", { name: CREATE_BILL, exact: true }).click();
+  await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
+  const createdId = estimateFromUrl(page);
+  expect(await readEstimate(api, createdId)).toMatchObject({
+    projectId: apartment.id,
+    status: "draft",
+  });
+  await expect(createEstimateEditorPage(page).document).toBeVisible();
+  await page.getByRole("button", { name: RETURN_TO_BILLS }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${building.id}/apartments/${apartment.id}\\?tab=estimates$`),
+  );
   const role = USER_ROLES.ENGINEER;
   const engineer = await apiAs(TEST_USERS[role]);
   const ownBill = await estimateResponse(

@@ -279,7 +279,7 @@ test.describe("as an engineer", () => {
       .poll(async () => (await engineerApi.getTask(task.id)).status)
       .toBe(TASK_STATUSES.IN_REVIEW);
     await tasksPage.goto();
-    await tasksPage.tab(TASK_STATUS_NAMES.IN_REVIEW).click();
+    await tasksPage.tab("דורש אישור").click();
 
     await expect(tasksPage.findRow(task.title)).toBeVisible();
   });

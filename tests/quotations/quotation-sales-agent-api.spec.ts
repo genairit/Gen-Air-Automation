@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "../../src/fixtures/api.fixture.ts";
-import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { seedCustomer, seedUser } from "../../src/api/seed-data.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
+import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
 import { seedQuotationForDeletion } from "../../src/api/quotation-delete-fixture.ts";
 import { createQuotation, quotationDocument, quotationWrite } from "../../src/api/quotation.api.ts";
 
@@ -110,29 +110,43 @@ test("eligible engineer or admin can be assigned, changed, cleared and retained 
   expect(cleared.salesAgentName).toBeNull();
 });
 
-test("approved quotation accepts agent reassignment without changing its approval snapshot", async ({
+test("A quotation must return to editing before changing the agent on an approved revision", async ({
   api,
 }) => {
   const { quotation: approved } = await seedQuotationForDeletion(api, QUOTATION.STATUS.APPROVED);
   const agent = await seedUser(api, USER_ROLES.ENGINEER);
-  const updated = await quotationDocument(
-    await api.send(HTTP_METHODS.PATCH, salesAgent(approved.id), {
-      version: approved.version,
-      salesAgentId: agent.id,
-    }),
-  );
-  expect(updated).toMatchObject({
+  const locked = await api.send(HTTP_METHODS.PATCH, salesAgent(approved.id), {
+    version: approved.version,
+    salesAgentId: agent.id,
+  });
+  expect(locked.status()).toBe(HTTP_STATUS.CONFLICT);
+  const current = await quotationDocument(await api.send(HTTP_METHODS.GET, quotation(approved.id)));
+  expect(current).toMatchObject({
+    version: approved.version,
     status: QUOTATION.STATUS.APPROVED,
     approvedAt: approved.approvedAt,
     approvedById: approved.approvedById,
     sections: approved.sections,
     totals: approved.totals,
-    salesAgentId: agent.id,
+    salesAgentId: approved.salesAgentId,
   });
-  expect(
-    (await quotationDocument(await api.send(HTTP_METHODS.GET, quotation(approved.id))))
-      .salesAgentName,
-  ).toContain(agent.firstName);
+  const draft = await quotationDocument(
+    await api.send(HTTP_METHODS.POST, `${quotation(approved.id)}/review`, {
+      version: approved.version,
+      status: QUOTATION.STATUS.DRAFT,
+    }),
+  );
+  const updated = await quotationDocument(
+    await api.send(HTTP_METHODS.PATCH, salesAgent(approved.id), {
+      version: draft.version,
+      salesAgentId: agent.id,
+    }),
+  );
+  expect(updated).toMatchObject({
+    status: QUOTATION.STATUS.DRAFT,
+    salesAgentId: agent.id,
+    salesAgentName: expect.stringContaining(agent.firstName),
+  });
 });
 
 test("invalid, unrelated and inaccessible employee IDs are rejected without changing quotation", async ({
