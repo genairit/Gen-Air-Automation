@@ -185,22 +185,20 @@ test("failed architect processing retries against the files that were already up
     )
       uploads++;
   });
-  await page.route(
-    `**${uploadPath}?*`,
-    async route => {
-      await writeFile(marker, "fail");
-      const response = await route.fetch().finally(() => rm(marker, { force: true }));
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
   const uploadResponse = page.waitForResponse(
     response =>
       response.request().method() === HTTP_METHODS.POST &&
       new URL(response.url()).pathname.endsWith(uploadPath),
   );
-  await ui.uploadInput.setInputFiles(plan);
-  const savedUpload = await uploadResponse;
+  await writeFile(marker, "fail the next folder listing");
+  const savedUpload = await (async () => {
+    try {
+      await ui.uploadInput.setInputFiles(plan);
+      return await uploadResponse;
+    } finally {
+      await rm(marker, { force: true });
+    }
+  })();
   expect(savedUpload.status()).toBe(HTTP_STATUS.CREATED);
   expect(savedUpload.headers()["x-genair-architect-draft"]).toBe("pending");
   expect(savedUpload.headers()["access-control-expose-headers"]).toContain(

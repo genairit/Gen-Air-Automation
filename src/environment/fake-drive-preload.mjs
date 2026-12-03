@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import { JENNY_PDF } from "../constants/jenny.constant.ts";
 import { JENNY_DRIVE_PDF } from "./jenny-drive-fixture.ts";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { PUBLICATION_EFFECT } from "../constants/quotation-publication.constant.ts";
 
 const originalLoad = Module._load;
@@ -332,6 +332,7 @@ const fakeMethods = {
       /^qa-project-[0-9a-f-]+$/.test(id) &&
       existsSync(join(directory, `fail-list-${id}`))
     ) {
+      await unlink(join(directory, `fail-list-${id}`));
       throw new Error("Fake Drive folder listing failed");
     }
     return fixtureChildren(id).map(displayItem);
