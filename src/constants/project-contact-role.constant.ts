@@ -9,13 +9,13 @@ export type ProjectContactRoleType =
 
 export const PROJECT_CONTACT_ROLE_LABELS = {
   architect: "אדריכל",
-  project_manager: "מנהל פרויקט",
+  project_manager: "מנהל תיק",
   consultant: "יועץ",
 } as const;
 
 export const PROJECT_CONTACT_ROLE_COPY = {
   EMPTY: "לא שויך איש קשר",
-  SECTION: "אנשי קשר בפרויקט או בדירה",
-  CREATE_SECTION: "אנשי קשר בפרויקט",
-  SHARED_EDIT: "שינוי הפרטים יעודכן גם בפרויקטים אחרים המשתמשים באיש הקשר",
+  SECTION: "אנשי קשר בתיק או בדירה",
+  CREATE_SECTION: "אנשי קשר בתיק",
+  SHARED_EDIT: "שינוי הפרטים יעודכן גם בתיקים אחרים המשתמשים באיש הקשר",
 } as const;

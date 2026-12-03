@@ -24,7 +24,7 @@ import { QUOTATION, QUOTATION_PERMISSIONS } from "../../src/constants/quotation.
 const LINK_COPY = {
   SHARING_TITLE: "שיתוף עם דירות",
   PROJECT_QUOTES_TITLE: "הצעות מחיר",
-  PROJECT_QUOTES_EMPTY: "אין עדיין הצעות מחיר בפרויקט זה.",
+  PROJECT_QUOTES_EMPTY: "אין עדיין הצעות מחיר בתיק זה.",
   SHARING_SWITCH: "הצגת ההצעה גם בדירות נבחרות",
 } as const;
 
@@ -391,7 +391,7 @@ test("select all is a snapshot and reopening a shared quotation keeps links whil
   await quote.returnToEditing();
   await expect(sharing.getByRole("switch", { name: LINK_COPY.SHARING_SWITCH })).toBeDisabled();
   await quote.showDetails();
-  await expect(quote.field("פרויקט *")).toBeDisabled();
+  await expect(quote.field("תיק *")).toBeDisabled();
   await expect(quote.field("לקוח *")).toBeDisabled();
   await page.goto(buildApartmentRoute(building.id, first.id));
   await openWorkspaceTab(page, "quotations");

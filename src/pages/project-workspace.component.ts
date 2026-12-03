@@ -18,7 +18,7 @@ export const workspaceTab = (page: Page, tab: keyof typeof TAB_LABELS) =>
   page.getByRole("tab", { name: TAB_LABELS[tab], exact: true });
 
 export const projectTasksDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "משימות בפרויקט", exact: true });
+  page.getByRole("dialog", { name: "משימות בתיק", exact: true });
 
 export const projectDetailsDialog = (page: Page) =>
   page.getByRole("dialog", { name: "פרטים נוספים", exact: true });

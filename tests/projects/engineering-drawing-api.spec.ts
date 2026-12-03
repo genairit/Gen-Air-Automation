@@ -37,7 +37,7 @@ test("Engineering drawing retains manager and customer decisions against the rev
   expect(first.status()).toBe(HTTP_STATUS.CREATED);
   const firstRevision = (await first.json()) as { id: string; version: number };
   const workspace = buildProjectRoute(project.id);
-  const currentStage = page.locator('[aria-label="שלבי הפרויקט"]').locator('[aria-current="step"]');
+  const currentStage = page.locator('[aria-label="שלבי התיק"]').locator('[aria-current="step"]');
   await page.goto(workspace);
   await expect(currentStage).toContainText("תוכנית");
   const firstDecision = `${path}/${firstRevision.id}/decision`;

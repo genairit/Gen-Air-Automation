@@ -14,7 +14,7 @@ export const expectApartmentTabLayout = async (page: Page): Promise<void> => {
   await tasks.getByRole("button", { name: "סיום", exact: true }).click();
   await openWorkspaceTab(page, "details");
   const details = projectDetailsDialog(page);
-  const inherited = details.getByText("נתונים מהפרויקט האב", { exact: true });
+  const inherited = details.getByText("נתונים מתיק האב", { exact: true });
   const customer = details.getByText("לקוח קצה — דירה זו", { exact: true });
   await expect(inherited).toBeVisible();
   await expect(customer).toBeVisible();

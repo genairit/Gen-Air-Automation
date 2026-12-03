@@ -46,6 +46,8 @@ test("the board has no manager filter and retains project type filtering", async
   await boardPage.searchBox.fill(building.name);
 
   await expect(boardPage.card.getByText(BOARD_COPY.NO_RESULTS)).toBeVisible();
+  const buildings = boardPage.card.getByRole("region", { name: "תיקי בנייה רוויה", exact: true });
+  await expect(buildings).toHaveCount(0);
   await expect(boardPage.findRow(building.name)).toHaveCount(0);
   await boardPage.statusFilter.click();
   await expect(boardPage.statusOption(BOARD_COPY.ALL_STATUSES, 0)).toBeVisible();
@@ -54,6 +56,7 @@ test("the board has no manager filter and retains project type filtering", async
   await boardPage.searchBox.fill(commercial.name);
 
   await expect(boardPage.findRow(commercial.name)).toBeVisible();
+  await expect(buildings).toHaveCount(0);
   await boardPage.statusFilter.click();
   await expect(boardPage.statusOption(BOARD_COPY.ALL_STATUSES, 1)).toBeVisible();
   await boardPage.statusOption(PROJECT_STATUS_NAMES.COMPLETED, 0).click();
@@ -214,7 +217,7 @@ test.describe("mobile layout", () => {
 });
 
 for (const width of [1280, 390]) {
-  test(`responsive board groups buildings, finds addresses and keeps Jenny available at ${width}px`, async ({
+  test(`responsive board shows a single case grid, finds addresses and keeps Jenny available at ${width}px`, async ({
     page,
     api,
   }) => {
@@ -222,15 +225,28 @@ for (const width of [1280, 390]) {
     const customer = await seedCustomer(api);
     const building = await seedBuilding(api, customer);
     const apartment = await seedApartment(api, building);
+    await seedApartment(api, building);
     const board = createBoardPage(page);
+    const second = await seedStandaloneProject(api, customer);
     await board.goto();
-    const second = await seedBuilding(api, customer);
     await board.searchBox.fill(customer.name);
-    const buildings = board.card.getByRole("region", { name: "פרויקטי בנייה רוויה", exact: true });
-    const link = buildings.getByRole("link", { name: building.name, exact: true });
-    const cards = buildings.getByRole("link");
+    const link = board.findRow(building.name);
+    const cards = board.card.getByRole("link");
     await expect(cards).toHaveCount(2);
-    const other = buildings.getByRole("link", { name: second.name, exact: true });
+    await expect(board.newProjectButton).toHaveCount(1);
+    await expect(
+      board.card.getByRole("button", { name: "תיק בנייה רוויה", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      board.card.getByRole("heading", { name: /^(תיקי בנייה רוויה|תיקים)$/ }),
+    ).toHaveCount(0);
+    await expect(board.card.getByText(/מציג \d+ מתוך \d+/)).toHaveCount(0);
+    const firstCard = link.locator("xpath=ancestor::section[1]");
+    await expect(firstCard).toContainText(PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING);
+    await expect(firstCard).toContainText("2 דירות");
+    const other = board.findRow(second.name);
+    const sameGrid = firstCard.locator("..");
+    await expect(sameGrid.getByRole("link", { name: second.name, exact: true })).toBeVisible();
     const [a, b] = await Promise.all(
       [link, other].map(card => card.locator("xpath=ancestor::section[1]").boundingBox()),
     );
@@ -267,6 +283,13 @@ for (const width of [1280, 390]) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);
+    await board.typeFilter
+      .getByRole("button", { name: PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING, exact: true })
+      .click();
+    await board.newProjectButton.click();
+    await expect(page.getByRole("combobox", { name: "בחירת סוג תיק" })).toHaveValue(
+      PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING,
+    );
   });
 }
 

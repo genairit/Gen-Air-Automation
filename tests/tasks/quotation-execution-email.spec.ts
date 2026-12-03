@@ -339,7 +339,7 @@ test("recipient selection, nested file picker and exact preview require explicit
   const send = emailPage.sendButton;
   await expect(send).toBeDisabled();
   await emailPage.openNestedFolder();
-  await expect(dialog.getByText("תיקיית הפרויקט / תיקיית משנה")).toBeVisible();
+  await expect(dialog.getByText("תיקיית התיק / תיקיית משנה")).toBeVisible();
   await emailPage.choosePlan();
   await expect(send).toBeDisabled();
   await emailPage.chooseZip();
@@ -944,7 +944,7 @@ test("missing apartment number blocks preview and send but leaves the quotation 
   await emailPage.open(task.id);
   const dialog = emailPage.dialog;
   await expect(
-    dialog.getByRole("alert").filter({ hasText: "יש להזין מספר דירה בפרויקט" }),
+    dialog.getByRole("alert").filter({ hasText: "יש להזין מספר דירה בתיק" }),
   ).toBeVisible();
   await emailPage.chooseArchitect(architect.name);
   await emailPage.setVersion("09");

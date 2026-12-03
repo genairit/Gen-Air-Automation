@@ -164,7 +164,7 @@ test("building creation pins the owning project and can cancel without saving", 
   const form = createTaskFormPage(page);
   await form.goto(building.id);
   await expect(form.form.getByText(building.name, { exact: true })).toBeVisible();
-  await expect(form.form.getByPlaceholder(/חיפוש פרויקט/)).toHaveCount(0);
+  await expect(form.form.getByPlaceholder(/חיפוש תיק/)).toHaveCount(0);
   const title = createUniqueName("משימת בניין");
   await form.title.fill(title);
   await form.form.getByRole("button", { name: "ביטול", exact: true }).click();
@@ -200,7 +200,7 @@ test("project entry point retains selected project and offers explicit task type
   await expect(page.getByRole("menuitem", { name: /תכנון/ })).toBeVisible();
   await page.getByRole("menuitem", { name: /כללי/ }).click();
   const form = createTaskFormPage(page);
-  await expect(form.form.getByRole("button", { name: /החלף פרויקט/ })).toHaveCount(0);
+  await expect(form.form.getByRole("button", { name: /החלף תיק/ })).toHaveCount(0);
   await expect(form.form.getByText(project.name, { exact: true })).toBeVisible();
   await expect(form.form.getByRole("combobox", { name: "סוג משימה" })).toHaveValue("כללי");
 });
@@ -267,7 +267,7 @@ test("protected task details expose readonly type/resume help and allow optional
   });
   await createTaskPage(page).goto(task.id);
   await expect(
-    page.getByText("משימת פרויקט קבועה — לעבודה נוספת מחזירים את אותה משימה לבעבודה."),
+    page.getByText("משימת תיק קבועה — לעבודה נוספת מחזירים את אותה משימה לבעבודה."),
   ).toBeVisible();
   await expect(page.getByText("הצעת מחיר", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /מחק/ })).toHaveCount(0);
@@ -417,7 +417,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, VIEWPORTS.MOBILE]) {
     await page.screenshot({ path: testInfo.outputPath("new-task.png"), fullPage: true });
     await createTaskPage(page).goto(task.id);
     await expect(
-      page.getByText("משימת פרויקט קבועה — לעבודה נוספת מחזירים את אותה משימה לבעבודה."),
+      page.getByText("משימת תיק קבועה — לעבודה נוספת מחזירים את אותה משימה לבעבודה."),
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("task.png"), fullPage: true });
     await page.goto(ROUTES.SETTINGS);

@@ -212,7 +212,7 @@ test("apartments and imports obey global exact-name uniqueness with a localized 
   expect(imported.counts).toEqual({ created: 0, existing: 0, duplicate: 0, error: 1 });
   const rejectedRow = imported.rows[0];
   expect(isRecord(rejectedRow) ? rejectedRow.reason : null).toContain(
-    "קיים כבר פרויקט בשם הדירה במערכת",
+    "קיים כבר תיק בשם הדירה במערכת",
   );
   expect(await readBuildingApartments(api, second.id)).toHaveLength(0);
   expect((await readProjectConstraints(api, apartment.id)).name).toBe(`דירה ${number}`);

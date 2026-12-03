@@ -32,7 +32,7 @@ import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { buildImportRow } from "../../src/utilities/apartment-import.utility.ts";
 import { uploadApartments, readBuildingApartments } from "../../src/api/apartment-import.api.ts";
 
-const TASKS_TITLE = "משימות הפרויקט";
+const TASKS_TITLE = "משימות התיק";
 
 const expectDefaultWorkspace = async (page: Page) => {
   await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");

@@ -32,18 +32,13 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       const main = page.getByRole("main");
       await expect(main.locator("[data-app-viewport]")).toHaveCount(1);
       await expect(main.locator("header")).toHaveCount(1);
-      await expect(
-        main.getByRole("heading", { level: 2, name: "פרויקטי בנייה רוויה", exact: true }),
-      ).toBeVisible();
       await expect(boardPage.card).toBeVisible();
       await expect(
-        main.locator("header").getByText("ניהול פרויקטים ומשימות", { exact: true }),
+        main.locator("header").getByText("ניהול תיקים ומשימות", { exact: true }),
       ).toBeVisible();
       await expect(main.getByText(/^·\s*\d+\s+תוצאות$/)).toHaveCount(0);
       await expect(main.getByRole("tablist")).toHaveCount(0);
-      await expect(main.getByText("בניינים ופרויקטים עצמאיים בלבד", { exact: false })).toHaveCount(
-        0,
-      );
+      await expect(main.getByText("בניינים ותיקים עצמאיים בלבד", { exact: false })).toHaveCount(0);
       const account = main.locator("header").getByRole("button", {
         name: new RegExp(TEST_USERS[USER_ROLES.SYSTEM_ADMIN].firstName),
       });
@@ -64,6 +59,9 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
         const type = await readBoundingBox(boardPage.typeFilter);
         const status = await readBoundingBox(boardPage.statusFilter);
         expect(type.y).toBeGreaterThanOrEqual(search.y + search.height);
+        const centerY = (box: typeof search) => box.y + box.height / 2;
+        expect(Math.abs(centerY(search) - centerY(status))).toBeLessThanOrEqual(2);
+        expect(Math.abs(centerY(search) - centerY(project))).toBeLessThanOrEqual(2);
         expect(search.x).toBeGreaterThan(status.x);
         expect(status.x).toBeGreaterThan(project.x);
         expect(project.y + project.height).toBeLessThanOrEqual(type.y);

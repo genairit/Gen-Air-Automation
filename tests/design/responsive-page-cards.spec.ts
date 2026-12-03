@@ -13,6 +13,11 @@ import {
   buildApartmentRoute,
 } from "../../src/utilities/route.utility.ts";
 
+import {
+  openWorkspaceTab,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import type { Page, Locator } from "@playwright/test";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createTaskFormPage } from "../../src/pages/tasks.page.ts";
@@ -21,10 +26,6 @@ import { FAKE_PLACES } from "../../src/constants/fake-places.constant.ts";
 import { createProjectFormPage } from "../../src/pages/project-form.page.ts";
 import { STACK_TIMEOUTS } from "../../src/constants/environment.constant.ts";
 import { ROUTES, ROUTE_SEGMENTS } from "../../src/constants/routes.constant.ts";
-import {
-  openWorkspaceTab,
-  projectDetailsDialog,
-} from "../../src/pages/project-workspace.component.ts";
 
 interface ICardPair {
   first: string;
@@ -131,7 +132,7 @@ for (const viewport of VIEWPORTS) {
         name: "apartment",
         tab: "details",
         path: buildApartmentRoute(building.id, apartment.id),
-        pairs: [{ first: "לקוח קצה — דירה זו", second: "נתונים מהפרויקט האב" }],
+        pairs: [{ first: "לקוח קצה — דירה זו", second: "נתונים מתיק האב" }],
       },
       {
         name: "task",

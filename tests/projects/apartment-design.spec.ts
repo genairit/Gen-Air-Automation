@@ -350,10 +350,9 @@ test("detail shows linked customer, named parent customer, callable contact and 
   await expect(page.getByText(COPY.END_CUSTOMER, { exact: true })).toBeVisible();
   await expect(page.getByText(customer.name, { exact: true }).last()).toBeVisible();
   await expect(
-    page.getByText(
-      `לקוח הפרויקט האב: ${owner.name}. הוא אינו לקוח הקצה של הדירה ואינו עובר אליה.`,
-      { exact: true },
-    ),
+    page.getByText(`לקוח תיק האב: ${owner.name}. הוא אינו לקוח הקצה של הדירה ואינו עובר אליה.`, {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: SEED_VALUES.CUSTOMER_PHONE }).last()).toHaveAttribute(
     "href",

@@ -357,7 +357,7 @@ test("project reassignment refreshes the cached customer list through real clien
   await card.goto(customer.id);
   await expect(card.region.getByRole("link")).toHaveCount(1);
   await card.link(project.name).click();
-  await page.getByRole("button", { name: "עריכת פרויקט", exact: true }).click();
+  await page.getByRole("button", { name: "עריכת תיק", exact: true }).click();
   await page
     .getByRole("button", { name: CUSTOMER_PROJECTS_COPY.REPLACE_CUSTOMER, exact: true })
     .click();

@@ -27,8 +27,8 @@ const NEW_ESTIMATE = "כתב כמויות חדש";
 const ESTIMATE_NAME = "שם כתב הכמויות";
 const ESTIMATE_TAB = "כתבי כמויות";
 const CREATE_BILL = "יצירת כתב כמויות";
-const EMPTY_BILLS = "עדיין אין כתבי כמויות בפרויקט זה";
-const RETURN_TO_BILLS = "חזרה לכתבי הכמויות בפרויקט";
+const EMPTY_BILLS = "עדיין אין כתבי כמויות בתיק זה";
+const RETURN_TO_BILLS = "חזרה לכתבי הכמויות בתיק";
 const projectBills = (id: string): string => `/projects/${id}?tab=estimates`;
 const legacyCreate = (id: string): string => `${ESTIMATES}?createForProject=${id}`;
 const billPanel = (page: Page): Locator =>
@@ -314,9 +314,7 @@ test("An engineer opens a linked bill and edits a saved estimate and its catalog
 
   await page.goto(legacyCreate(project.id));
   await form.getByRole("textbox", { name: ESTIMATE_NAME }).fill(name);
-  await expect(form.getByRole("combobox", { name: "פרויקט (אופציונלי)", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(form.getByRole("combobox", { name: "תיק (אופציונלי)", exact: true })).toHaveCount(0);
   await form.getByRole("button", { name: "יצירת כתב כמויות" }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   const id = estimateFromUrl(page);
@@ -653,11 +651,11 @@ test("Jenny copies a plan only from the selected project and enforces private es
   const foreign = await registerJennyPdf(otherRoot, "unrelated-source.pdf");
 
   const page = await openPageAs(engineer);
-  const jenny = await startJenny(page, "אומדן לפרויקט", project.name);
+  const jenny = await startJenny(page, "אומדן לתיק", project.name);
   await expect(jenny.dialog).toHaveAttribute("aria-modal", "false");
   await jenny.dialog.getByRole("button", { name: "המשך לתוכניות" }).click();
   await expect(jenny.dialog.getByText(PLANS_PROMPT)).toBeVisible();
-  await jenny.dialog.getByRole("button", { name: "בחירה מקובצי הפרויקט" }).click();
+  await jenny.dialog.getByRole("button", { name: "בחירה מקובצי התיק" }).click();
   await jenny.dialog.getByRole("button", { name: "מפרטים", exact: true }).click();
   await jenny.dialog.getByRole("button", { name: `צירוף ${allowed.name}` }).click();
   const download = page.waitForEvent("download");
@@ -696,7 +694,7 @@ test("Jenny copies a plan only from the selected project and enforces private es
   await financePage.goto(estimatePath(id));
   await expect(financePage.getByText("אין הרשאה לפעולה זו")).toBeVisible();
   await expect(createJennyPage(financePage).launcher).toHaveCount(0);
-  await expect(financePage.getByText("אומדן לפרויקט", { exact: true })).toHaveCount(0);
+  await expect(financePage.getByText("אומדן לתיק", { exact: true })).toHaveCount(0);
 });
 
 test("Unpriced rule quantities remain visible and prevent approvals and customer output", async ({

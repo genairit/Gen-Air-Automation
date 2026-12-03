@@ -163,3 +163,21 @@ test("contact search retains shared contacts with the same name across page boun
   expect(remaining.nextCursor).toBeNull();
   expect([...first.items, ...remaining.items].map(item => item.id).sort()).toEqual(expected.sort());
 });
+
+for (const width of [1280, 390]) {
+  test(`contact search and create share a row at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/contacts");
+    const search = page.getByRole("searchbox", { name: "חיפוש אנשי קשר" });
+    const action = page.getByRole("button", { name: "איש קשר חדש", exact: true });
+    await expect(action).toBeVisible();
+    const [s, a] = await Promise.all([search.boundingBox(), action.boundingBox()]);
+    if (!s || !a) throw new Error("Missing contact toolbar geometry");
+    expect(Math.abs(s.y + s.height / 2 - (a.y + a.height / 2))).toBeLessThanOrEqual(2);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    expect(a.x + a.width).toBeLessThanOrEqual(s.x);
+    expect(s.x + s.width).toBeLessThanOrEqual(width);
+    await action.click();
+    await expect(page.getByRole("dialog", { name: "איש קשר חדש", exact: true })).toBeVisible();
+  });
+}

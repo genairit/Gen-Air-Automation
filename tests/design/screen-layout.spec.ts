@@ -64,8 +64,8 @@ const readScenario = () => {
 
 const readScreens = (scenario: ILayoutScenario) => ({
   board: { path: ROUTES.BOARD, text: scenario.project.name },
-  newProject: { path: ROUTES.NEW_PROJECT, text: "יצירת פרויקט חדש" },
-  editProject: { path: buildEditProjectRoute(scenario.project.id), text: "עריכת פרויקט" },
+  newProject: { path: ROUTES.NEW_PROJECT, text: "יצירת תיק חדש" },
+  editProject: { path: buildEditProjectRoute(scenario.project.id), text: "עריכת תיק" },
   project: { path: buildProjectRoute(scenario.project.id), text: scenario.project.name },
   building: { path: buildProjectRoute(scenario.building.id), text: scenario.building.name },
   apartment: {
@@ -147,7 +147,7 @@ for (const width of WIDTHS) {
       expect(geometry.content).toBeLessThanOrEqual(geometry.viewport);
       expect(errors).toEqual([]);
       if (name === "newProject" && width === 1440) {
-        const picker = page.getByRole("combobox", { name: "בחירת סוג פרויקט" });
+        const picker = page.getByRole("combobox", { name: "בחירת סוג תיק" });
         await picker.click();
         for (const title of Object.values(PROJECT_TYPE_NAMES)) {
           await expect(page.getByRole("option").filter({ hasText: title }).first()).toBeVisible();

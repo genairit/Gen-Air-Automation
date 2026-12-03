@@ -182,9 +182,7 @@ for (const [kind, createScenario] of Object.entries(DRIVE_SCENARIOS)) {
         filesPanel.getByRole("region", { name: PROJECT_PAGE_COPY.FOLDERS_TITLE }),
       ).toBeVisible();
       if (kind === "apartment") {
-        await expect(
-          filesPanel.getByRole("region", { name: "מסמך משותף מפרויקט האב" }),
-        ).toBeVisible();
+        await expect(filesPanel.getByRole("region", { name: "מסמך משותף מתיק האב" })).toBeVisible();
       }
       const fullFolder = projectPage.driveFolder(MOCK_DRIVE_FOLDERS.WITH_FILES.name);
       await expect(
