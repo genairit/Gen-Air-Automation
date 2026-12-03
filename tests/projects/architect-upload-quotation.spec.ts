@@ -1,0 +1,223 @@
+import {
+  legacyDriveItem,
+  registerLegacyDriveItems,
+} from "../../src/environment/existing-drive-fixtures.ts";
+
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { rm, writeFile } from "node:fs/promises";
+import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
+import { quotationPage } from "../../src/api/quotation.api.ts";
+import { test, expect } from "../../src/fixtures/test.fixture.ts";
+import { createProjectPage } from "../../src/pages/project.page.ts";
+import { QUOTATION } from "../../src/constants/quotation.constant.ts";
+import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
+import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
+import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
+import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
+import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
+import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
+import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
+import { seedBuilding, seedCustomer, seedStandaloneProject } from "../../src/api/seed-data.ts";
+import { DRIVE_MANAGEMENT_COPY as COPY } from "../../src/constants/drive-management.constant.ts";
+import {
+  readResponseRecord,
+  readDriveContents,
+  readRecordRows,
+} from "../../src/api/existing-drive-folder.api.ts";
+
+const plan = {
+  name: "תוכנית אדריכלית.pdf",
+  mimeType: "application/pdf",
+  buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
+};
+const supplementaryImage = {
+  name: "פרט אדריכלי.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0NkAAAAASUVORK5CYII=",
+    "base64",
+  ),
+};
+
+const provisionDrive = async (api: TGenAirApi, id: string): Promise<string> => {
+  const response = await api.send(HTTP_METHODS.POST, `/project-drive/${id}/provision`);
+  const project = await readResponseRecord(response);
+  if (typeof project.driveFolderId !== "string") throw new Error("Project Drive folder missing");
+  return project.driveFolderId;
+};
+
+const listQuotations = async (api: TGenAirApi, id: string) =>
+  quotationPage(await api.send(HTTP_METHODS.GET, `/quotation/project/${id}`));
+
+const selectUploadFolder = async (page: Page, ...folders: string[]) => {
+  await openWorkspaceTab(page, "files");
+  await page.getByRole("button", { name: COPY.CHOOSE, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  for (const name of folders) await dialog.getByRole("button", { name, exact: true }).click();
+  await dialog.getByRole("button", { name: COPY.SELECT, exact: true }).click();
+};
+
+test("architect uploads create one building quotation and refresh the overview without a reload", async ({
+  api,
+  apiAs,
+  openPageAs,
+  request,
+}, info) => {
+  const customer = await seedCustomer(api);
+  const building = await seedBuilding(api, customer);
+  const standalone = await seedStandaloneProject(api, await seedCustomer(api));
+  const buildingRoot = await provisionDrive(api, building.id);
+  const standaloneRoot = await provisionDrive(api, standalone.id);
+  const architect = legacyDriveItem("01 חומר מהאדריכל", buildingRoot);
+  const nested = legacyDriveItem("גרסאות", architect.id);
+  const unrelated = legacyDriveItem("מסמכים אחרים", buildingRoot);
+  const standaloneArchitect = legacyDriveItem("מהאדריכל", standaloneRoot);
+  await registerLegacyDriveItems([architect, nested, unrelated, standaloneArchitect]);
+
+  const upload = async (projectId: string, folderId: string, file = plan) => {
+    const url = new URL(`/project-drive/${projectId}/files`, URLS.BACKEND);
+    url.searchParams.set("folderId", folderId);
+    const response = await request.post(url.href, {
+      headers: { Authorization: `Bearer ${api.session.accessToken}` },
+      multipart: { files: file },
+    });
+    expect(response.status()).toBe(HTTP_STATUS.CREATED);
+    expect(await response.json()).toEqual([expect.objectContaining({ name: file.name })]);
+  };
+
+  await upload(building.id, unrelated.id);
+  await upload(standalone.id, standaloneArchitect.id);
+  expect((await listQuotations(api, building.id)).items).toEqual([]);
+  expect((await listQuotations(api, standalone.id)).items).toEqual([]);
+
+  const engineer = TEST_USERS[USER_ROLES.ENGINEER];
+  const { permissions } = (await apiAs(engineer)).session.user;
+  expect(permissions).toContain(PERMISSIONS.ENGINEERING_ESTIMATES_MANAGE);
+  expect(permissions).not.toContain(PERMISSIONS.QUOTATIONS_CREATE);
+  const page = await openPageAs(engineer);
+  const ui = createProjectPage(page);
+  await page.goto(new URL(buildProjectRoute(building.id), URLS.FRONTEND).href);
+  const overview = page.getByRole("tabpanel", { name: "סקירה", exact: true });
+  const quoteRow = overview.getByRole("row").filter({
+    has: page.getByRole("rowheader", { name: "הצעת מחיר", exact: true }),
+  });
+  await expect(quoteRow.getByText("אין", { exact: true })).toBeVisible();
+  const pageNavigations: string[] = [];
+  page.on("request", navigation => {
+    if (navigation.isNavigationRequest() && navigation.frame() === page.mainFrame()) {
+      pageNavigations.push(navigation.url());
+    }
+  });
+  await selectUploadFolder(page, architect.name, nested.name);
+  await ui.uploadInput.setInputFiles(plan);
+  await expect(ui.driveCard.getByText(COPY.UPLOAD_SUCCESS, { exact: true })).toBeVisible();
+
+  const { items: created } = await listQuotations(api, building.id);
+  expect(created).toEqual([
+    expect.objectContaining({
+      id: expect.any(String),
+      number: expect.any(String),
+      projectId: building.id,
+      customerId: customer.id,
+      status: QUOTATION.STATUS.DRAFT,
+    }),
+  ]);
+  const [quotation] = created;
+  await openWorkspaceTab(page, "overview");
+  await expect(
+    quoteRow.getByRole("button", { name: `הצעת מחיר · ${quotation.number}`, exact: true }),
+  ).toBeVisible();
+  expect(pageNavigations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("architect-draft-in-overview.png") });
+
+  await Promise.all([
+    upload(building.id, nested.id),
+    upload(building.id, architect.id, supplementaryImage),
+  ]);
+  const { items: afterAdditionalFiles } = await listQuotations(api, building.id);
+  expect(afterAdditionalFiles.map(item => item.id)).toEqual([quotation.id]);
+});
+
+test("failed architect processing retries against the files that were already uploaded", async ({
+  api,
+  page,
+}) => {
+  const customer = await seedCustomer(api);
+  const building = await seedBuilding(api, customer);
+  const root = await provisionDrive(api, building.id);
+  const architectName = "מהאדריכל";
+  const contents = await readResponseRecord(await readDriveContents(api, building.id));
+  const architect = readRecordRows(contents, "folders").find(
+    folder => folder.name === architectName,
+  );
+  if (typeof architect?.id !== "string") throw new Error("Architect template folder missing");
+  const architectId = architect.id;
+  const ui = createProjectPage(page);
+  await ui.goto(building.id);
+  await selectUploadFolder(page, architectName);
+
+  const marker = join(AUTOMATION_DIRECTORIES.DATABASE, "fake-drive", `fail-list-${root}`);
+  const uploadPath = `/project-drive/${building.id}/files`;
+  let uploads = 0;
+  page.on("request", request => {
+    if (
+      request.method() === HTTP_METHODS.POST &&
+      new URL(request.url()).pathname.endsWith(uploadPath)
+    )
+      uploads++;
+  });
+  await page.route(
+    `**${uploadPath}?*`,
+    async route => {
+      await writeFile(marker, "fail");
+      const response = await route.fetch().finally(() => rm(marker, { force: true }));
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const uploadResponse = page.waitForResponse(
+    response =>
+      response.request().method() === HTTP_METHODS.POST &&
+      new URL(response.url()).pathname.endsWith(uploadPath),
+  );
+  await ui.uploadInput.setInputFiles(plan);
+  const savedUpload = await uploadResponse;
+  expect(savedUpload.status()).toBe(HTTP_STATUS.CREATED);
+  expect(savedUpload.headers()["x-genair-architect-draft"]).toBe("pending");
+  expect(savedUpload.headers()["access-control-expose-headers"]).toContain(
+    "X-Genair-Architect-Draft",
+  );
+  const files = await savedUpload.json();
+  expect(files).toEqual([expect.objectContaining({ id: expect.any(String), name: plan.name })]);
+  await expect(
+    page.getByText("הקבצים הועלו. יצירת טיוטת הצעת המחיר נכשלה.", { exact: true }),
+  ).toBeVisible();
+  expect((await listQuotations(api, building.id)).items).toEqual([]);
+
+  const retryResponse = page.waitForResponse(
+    response =>
+      response.request().method() === HTTP_METHODS.POST &&
+      new URL(response.url()).pathname.endsWith(
+        `/project-drive/${building.id}/architect-draft/retry`,
+      ),
+  );
+  const retry = page.getByRole("button", { name: "נסו שוב ליצור טיוטה", exact: true });
+  await retry.click();
+  const retryResult = await retryResponse;
+  expect(retryResult.status()).toBe(HTTP_STATUS.NO_CONTENT);
+  expect(retryResult.request().postDataJSON()).toEqual({
+    folderId: architectId,
+    fileIds: [files[0].id],
+  });
+  await expect(retry).toBeHidden();
+  expect(uploads).toBe(1);
+  const { items } = await listQuotations(api, building.id);
+  expect(items).toEqual([
+    expect.objectContaining({ customerId: customer.id, status: QUOTATION.STATUS.DRAFT }),
+  ]);
+  await openWorkspaceTab(page, "overview");
+  await expect(
+    page.getByRole("button", { name: `הצעת מחיר · ${items[0].number}`, exact: true }),
+  ).toBeVisible();
+});
