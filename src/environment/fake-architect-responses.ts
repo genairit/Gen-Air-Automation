@@ -20,11 +20,11 @@ export const buildingPlanPdf = (planId: string) =>
   ]);
 
 export type CommercialScenario =
-  "alternatives" | "priced" | "missing-price" | "missing-sheet" | "low-margin";
+  "saved-rate" | "alternatives" | "priced" | "missing-price" | "missing-sheet" | "low-margin";
 export const commercialPlanPdf = (id: string, scenario: CommercialScenario) =>
   buildTextPdf([
-    `Commercial ${scenario} plan ${id} M-04 rev 2, scale 5/5; two indoor units, circuit C1; ${scenario === "alternatives" ? "alternate option B uses three units;" : ""} ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
-    `${scenario === "missing-price" ? "Pricing not supplied" : "supplier-02 net 520 overrides list net 650; install cost 50 sell 100"}; general expenses ${scenario === "low-margin" ? "500" : "10"}`,
+    `Commercial ${scenario} plan ${id} M-04 rev 2, scale 5/5; two units, circuit C1, ref ${scenario === "saved-rate" ? "IN-MC" : "MC-54000"}; ${scenario === "alternatives" ? "alternate option B uses three units;" : ""} ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
+    `${scenario === "missing-price" ? "Pricing not supplied" : scenario === "saved-rate" ? "price list net 650; extracted selling rate 2000" : "supplier-02 net 520 overrides list net 650; install cost 50 sell 100"}; general expenses ${scenario === "low-margin" ? "500" : "10"}`,
   ]);
 function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
   const sheet = { number: "M-04", revision: "2" };
@@ -58,8 +58,9 @@ function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
             system: "VRF",
             floor: "1",
             circuit: "C1",
-            description: "יחידה פנימית",
-            kind: "equipment",
+            catalogueReference: scenario === "saved-rate" ? "IN-MC" : "MC-54000",
+            description: scenario === "saved-rate" ? "התקנה" : "יחידה פנימית",
+            kind: scenario === "saved-rate" ? "other" : "equipment",
             unit: "יחידה",
             quantity: 2,
             basis: "טבלת ציוד לפי קומה",
@@ -67,10 +68,20 @@ function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
             priceSources:
               scenario === "missing-price"
                 ? []
-                : [
-                    { ...source, version: "2026-12", kind: "price_list", net: 650 },
-                    { ...source, version: "supplier-02", kind: "supplier_offer", net: 520 },
-                  ],
+                : scenario === "saved-rate"
+                  ? [
+                      {
+                        ...source,
+                        version: "list-only",
+                        kind: "price_list",
+                        net: 650,
+                        sellingRate: 2000,
+                      },
+                    ]
+                  : [
+                      { ...source, version: "2026-12", kind: "price_list", net: 650 },
+                      { ...source, version: "supplier-02", kind: "supplier_offer", net: 520 },
+                    ],
           },
         ],
       },
@@ -120,7 +131,7 @@ export async function answerArchitectAnalysis(body: unknown) {
         const match = bytes
           .toString("ascii")
           .match(
-            /Commercial (alternatives|priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/,
+            /Commercial (saved-rate|alternatives|priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/,
           );
         if (!match) continue;
         const [, scenario, id] = match;
