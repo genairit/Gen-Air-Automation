@@ -327,3 +327,41 @@ for (const [type, seed] of [
     await expect(page).toHaveURL(new RegExp(`/quotations/${quoteId}$`));
   });
 }
+
+test("an unpriced catalogue SKU stays unresolved and never contributes a charge", async ({
+  api,
+  page,
+  request,
+}) => {
+  const project = await seedBuilding(api, await seedCustomer(api));
+  await provisionDrive(api, project.id);
+  const folder = readRecordRows(
+    await readResponseRecord(await readDriveContents(api, project.id)),
+    "folders",
+  ).find(f => f.name === "מהאדריכל");
+  if (typeof folder?.id !== "string") throw new Error("Architect folder missing");
+  const item = await createCatalogueFixture({ price: "0.0000" });
+  const url = new URL(`/project-drive/${project.id}/files`, URLS.BACKEND);
+  url.searchParams.set("folderId", folder.id);
+  const uploaded = await request.post(url.href, {
+    headers: { Authorization: `Bearer ${api.session.accessToken}` },
+    multipart: {
+      files: { name: "floor.pdf", mimeType: "application/pdf", buffer: architectPlanPdf(item.sku) },
+    },
+  });
+  expect(uploaded.status()).toBe(HTTP_STATUS.CREATED);
+  await page.goto(buildProjectRoute(project.id) + "?tab=files");
+  const panel = page.getByRole("region", { name: "הצעה אוטומטית מהתוכניות" });
+  await expect(panel.getByRole("status")).toHaveText("חסר מידע בחומר האדריכל", { timeout: 35000 });
+  await expect(panel.getByRole("listitem").filter({ hasText: item.sku }).first()).toBeVisible();
+  const { items } = await listQuotations(api, project.id);
+  expect(items).toHaveLength(1);
+  const quote = await readResponseRecord(
+    await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
+  );
+  expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
+  const lines = readRecordRows(quote, "sections").flatMap(section =>
+    readRecordRows(section, "items"),
+  );
+  expect(lines).toHaveLength(0);
+});
