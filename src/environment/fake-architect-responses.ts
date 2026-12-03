@@ -19,10 +19,11 @@ export const buildingPlanPdf = (planId: string) =>
     "Supply grilles 0.7,1.1,1.1,0.85; returns 0.9,1.1,0.9; 1 filter; shelter supply",
   ]);
 
-export type CommercialScenario = "priced" | "missing-price" | "missing-sheet" | "low-margin";
+export type CommercialScenario =
+  "alternatives" | "priced" | "missing-price" | "missing-sheet" | "low-margin";
 export const commercialPlanPdf = (id: string, scenario: CommercialScenario) =>
   buildTextPdf([
-    `Commercial ${scenario} plan ${id} M-04 rev 2, scale 5/5; two indoor units, circuit C1; ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
+    `Commercial ${scenario} plan ${id} M-04 rev 2, scale 5/5; two indoor units, circuit C1; ${scenario === "alternatives" ? "alternate option B uses three units;" : ""} ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
     `${scenario === "missing-price" ? "Pricing not supplied" : "supplier-02 net 520 overrides list net 650; install cost 50 sell 100"}; general expenses ${scenario === "low-margin" ? "500" : "10"}`,
   ]);
 function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
@@ -34,7 +35,7 @@ function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
     installationSelling: 100,
     sellingRate: null,
   };
-  return {
+  const takeoff = {
     expectedSheets:
       scenario === "missing-sheet" ? [sheet, { number: "M-07", revision: "1" }] : [sheet],
     receivedSheets: [
@@ -75,6 +76,13 @@ function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
       },
     ],
   };
+  if (scenario === "alternatives") {
+    const alternate = structuredClone(takeoff.options[0]);
+    alternate.name = "חלופה ב";
+    alternate.lines[0].quantity = 3;
+    takeoff.options.push(alternate);
+  }
+  return takeoff;
 }
 export const architectReceiptPath = (planId: string) =>
   join(AUTOMATION_DIRECTORIES.DATABASE, `response-receipt-${planId}.json`);
@@ -111,7 +119,9 @@ export async function answerArchitectAnalysis(body: unknown) {
       if (format === "commercial_hvac_takeoff") {
         const match = bytes
           .toString("ascii")
-          .match(/Commercial (priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/);
+          .match(
+            /Commercial (alternatives|priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/,
+          );
         if (!match) continue;
         const [, scenario, id] = match;
         if (!bytes.equals(commercialPlanPdf(id, scenario as CommercialScenario)))

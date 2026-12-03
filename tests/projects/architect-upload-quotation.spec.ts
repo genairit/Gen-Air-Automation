@@ -496,3 +496,109 @@ for (const [scenario, question] of [
     expect(lines).toHaveLength(0);
   });
 }
+
+test("direct Drive plans generate distinct alternative drafts and respect the estimator's sheet register", async ({
+  api,
+  page,
+}) => {
+  test.setTimeout(180000);
+  const project = await seedStandaloneProject(api, await seedCustomer(api));
+  await ensureGenericCatalogueItem();
+  await provisionDrive(api, project.id);
+  const folders = readRecordRows(
+    await readResponseRecord(await readDriveContents(api, project.id)),
+    "folders",
+  );
+  const architect = folders.find(folder => folder.name === "מהאדריכל");
+  if (typeof architect?.id !== "string") throw new Error("Missing architect folder");
+  const file = {
+    ...legacyDriveItem("mechanical options.pdf", architect.id, "application/pdf"),
+    id: `qa-external-${randomUUID()}`,
+  };
+  await writeFile(
+    join(AUTOMATION_DIRECTORIES.DATABASE, "fake-drive", file.id),
+    commercialPlanPdf(randomUUID(), "alternatives"),
+  );
+  await registerLegacyDriveItems([file]);
+
+  // Bring this enrolled case to the front of the real scheduled scan in a shared test database.
+  const scheduleScan = async () => {
+    const db = createTestDatabaseClient();
+    await db.connect();
+    try {
+      const due = await db.query(
+        "UPDATE commercial_architect_intakes SET next_scan_at=to_timestamp(0) WHERE project_id=$1",
+        [project.id],
+      );
+      expect(due.rowCount).toBe(1);
+    } finally {
+      await db.end();
+    }
+  };
+  await scheduleScan();
+  const path = `/quotation/project/${project.id}/architect-analysis`;
+  const status = async () => readResponseRecord(await api.send(HTTP_METHODS.GET, path));
+  await expect
+    .poll(
+      async () => {
+        const response = await api.send(HTTP_METHODS.GET, path);
+        const data = await response.text();
+        return data ? JSON.parse(data)?.state : null;
+      },
+      { timeout: 55000 },
+    )
+    .toBe("ready");
+  await page.goto(buildProjectRoute(project.id) + "?tab=files");
+  await trackQuotation(page).click();
+  const panel = architectJenny(page);
+  const optionLinks = panel.getByRole("link", { name: /פתיחת טיוטת הצעת המחיר · חלופה/ });
+  await expect(optionLinks).toHaveCount(2);
+  const ids = [];
+  for (const [label, total] of [
+    ["חלופה א", 1800],
+    ["חלופה ב", 2700],
+  ] as const) {
+    const href = await panel
+      .getByRole("link", { name: `פתיחת טיוטת הצעת המחיר · ${label}`, exact: true })
+      .getAttribute("href");
+    if (!href) throw new Error("Missing quote link");
+    const id = href.split("/").at(-1);
+    ids.push(id);
+    const quote = await readResponseRecord(await api.send(HTTP_METHODS.GET, `/quotation/${id}`));
+    expect(quote.status).toBe(QUOTATION.STATUS.DRAFT);
+    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(total);
+  }
+  expect(new Set(ids).size).toBe(2);
+  const edit = panel.getByRole("button", { name: "רשימת גיליונות צפויה", exact: true });
+  await edit.click();
+  await panel.getByPlaceholder("M-04 | 2").fill("M-04 | 2\nM-08 | 1");
+  await panel.getByRole("button", { name: "שמירת הרשימה", exact: true }).click();
+  await expect(panel.getByRole("listitem").filter({ hasText: "M-08" })).toBeVisible({
+    timeout: 35000,
+  });
+  expect((await status()).state).toBe("needs_information");
+  await edit.click();
+  await expect(panel.getByPlaceholder("M-04 | 2")).toHaveValue("M-04 | 2\nM-08 | 1");
+  await panel.getByPlaceholder("M-04 | 2").fill("M-04 | 2");
+  await panel.getByRole("button", { name: "שמירת הרשימה", exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText("טיוטת הצעת המחיר מוכנה", { timeout: 35000 });
+  expect((await listQuotations(api, project.id)).items.map(item => item.id).sort()).toEqual(
+    ids.sort(),
+  );
+  await rm(join(AUTOMATION_DIRECTORIES.DATABASE, "fake-drive", file.id));
+  await scheduleScan();
+  await expect
+    .poll(async () => (await status()).questions, { timeout: 45000 })
+    .toContain("לא נשארו תוכניות בתיקיית האדריכל. העלו את קובצי המקור מחדש.");
+  const replacement = { ...file, id: `qa-external-${randomUUID()}` };
+  await writeFile(
+    join(AUTOMATION_DIRECTORIES.DATABASE, "fake-drive", replacement.id),
+    commercialPlanPdf(randomUUID(), "alternatives"),
+  );
+  await registerLegacyDriveItems([replacement]);
+  await scheduleScan();
+  await expect.poll(async () => (await status()).state, { timeout: 45000 }).toBe("ready");
+  expect((await listQuotations(api, project.id)).items.map(item => item.id).sort()).toEqual(
+    ids.sort(),
+  );
+});
