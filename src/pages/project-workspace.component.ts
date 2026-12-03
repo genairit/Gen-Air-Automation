@@ -2,10 +2,12 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 const TAB_LABELS = {
+  overview: "סקירה",
   tasks: "משימות",
   files: "קבצים",
   apartments: "דירות",
   quotations: "הצעות מחיר",
+  orders: "הזמנות",
   details: "פרטים",
   people: "אנשי קשר וצוות",
   history: "היסטוריה",

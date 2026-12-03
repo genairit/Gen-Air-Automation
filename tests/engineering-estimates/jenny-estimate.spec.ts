@@ -100,7 +100,7 @@ const expectCompactEditActions = async (page: Page): Promise<void> => {
 };
 
 const estimateResponse = async (
-  response: APIResponse,
+  response: Pick<APIResponse, "status" | "url" | "json">,
   expectedStatus: number,
 ): Promise<IEstimateResponse> => {
   expect(response.status(), `Estimate response at ${response.url()}`).toBe(expectedStatus);
@@ -166,7 +166,7 @@ const uploadPlan = (
 ): Promise<void> =>
   container.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: bytes });
 
-test("One click opens one project draft with an editable document preview and no detail launcher", async ({
+test("One click opens one project draft from the overview with an editable document preview", async ({
   api: adminApi,
   apiAs,
   openPageAs,
@@ -203,6 +203,12 @@ test("One click opens one project draft with an editable document preview and no
   await expect(estimateList.getByText(EMPTY_BILLS, { exact: true })).toBeVisible();
   await expect(estimateList.getByRole("heading")).toHaveCount(0);
   await expect(estimateList.getByText(existingName, { exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "סקירה", exact: true }).click();
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "סקירה", exact: true })
+      .getByText(existingName, { exact: true }),
+  ).toHaveCount(0);
   await start.click();
   await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
   await expect(nameInput).toBeEditable();
@@ -263,6 +269,11 @@ test("One click opens one project draft with an editable document preview and no
     await route.continue({ url: url.toString() });
   });
   await page.getByRole("button", { name: RETURN_TO_BILLS }).click();
+  await expect(page.getByRole("tab", { name: "סקירה", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByRole("tab", { name: ESTIMATE_TAB, exact: true }).click();
   const openEstimate = draftRow(estimateList, name);
   await expect(estimateList).toHaveCount(1);
   await expect(draftRow(estimateList, additionalName)).toBeVisible();

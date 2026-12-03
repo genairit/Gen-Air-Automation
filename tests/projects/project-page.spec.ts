@@ -39,8 +39,9 @@ test("a standalone project page shows its header, intake, customer, team, tasks 
 
   await expect(projectPage.heading(project.name)).toBeVisible();
   await expect(page.getByText(project.code)).toBeVisible();
-  await expect(workspaceTab(page, "tasks")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText(task.title)).toBeVisible();
+  await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
+  await openWorkspaceTab(page, "tasks");
+  await expect(page.getByText(task.title, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "details");
   await expect(page.getByText(FAKE_PLACES[0].formattedAddress).first()).toBeVisible();
   await expect(page.getByText(customer.name)).not.toHaveCount(0);
@@ -145,6 +146,7 @@ test("project workspace keeps the shell in view and restores the tab on refresh 
   const project = await seedStandaloneProject(api, await seedCustomer(api));
   await page.setViewportSize({ width: 1280, height: 800 });
   await createProjectPage(page).goto(project.id);
+  await openWorkspaceTab(page, "tasks");
   await expect(workspaceTab(page, "tasks")).toHaveAttribute("aria-selected", "true");
   await workspaceTab(page, "tasks").focus();
   await page.keyboard.press("ArrowLeft");

@@ -52,6 +52,7 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
           ? buildApartmentRoute(parent.id, project.id)
           : buildProjectRoute(project.id),
       );
+      await openWorkspaceTab(page, "tasks");
       const tabs = page.getByRole("tablist", { name: "לשוניות הפרויקט", exact: true });
       const create = createProjectPage(page).newTaskButton;
       const row = page.getByRole("button", { name: task.title, exact: true });
@@ -61,9 +62,8 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
         rowBox = await row.boundingBox();
       expect(tabBox && createBox && rowBox).toBeTruthy();
       if (width === 1280) {
-        expect(Math.abs(createBox!.y - tabBox!.y)).toBeLessThan(15);
-        const gap =
-          rowBox!.y - Math.max(tabBox!.y + tabBox!.height, createBox!.y + createBox!.height);
+        expect(createBox!.y).toBeGreaterThanOrEqual(tabBox!.y + tabBox!.height);
+        const gap = rowBox!.y - (createBox!.y + createBox!.height);
         expect(gap).toBeGreaterThanOrEqual(0);
         expect(gap).toBeLessThanOrEqual(24);
       }

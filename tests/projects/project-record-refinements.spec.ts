@@ -18,7 +18,7 @@ import { createQuotation, quotationWrite, saveQuotation } from "../../src/api/qu
 
 for (const kind of ["standalone", "building", "apartment"] as const) {
   for (const width of [1280, 390]) {
-    test(`${kind} record details belong to the upper card and document actions stay scoped at ${width}px`, async ({
+    test(`${kind} overview details and document actions remain scoped at ${width}px`, async ({
       page,
       api,
     }, info) => {
@@ -61,8 +61,9 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
       });
       await expect(heading).toBeVisible();
       const upper = heading.locator("xpath=ancestor::section[1]");
-      await expect(upper.locator("dl")).toContainText(stored.projectType.name);
-      await expect(upper.locator("dl")).toContainText(stored.address);
+      const summary = page.getByRole("region", { name: "פרטים", exact: true });
+      await expect(summary.locator("dl")).toContainText(stored.projectType.name);
+      await expect(summary.locator("dl")).toContainText(stored.address);
       const disclosure = upper.locator("summary").filter({ hasText: /^פרטים נוספים$/ });
       await expect(disclosure).toBeVisible();
       await disclosure.click();
