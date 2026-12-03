@@ -18,7 +18,7 @@ import {
 
 import {
   buildingPlanPdf,
-  architectPlanPdf,
+  commercialPlanPdf,
   architectReceiptPath,
 } from "../../src/environment/fake-architect-responses.ts";
 
@@ -36,15 +36,16 @@ import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
 import { buildTextPdf } from "../../src/environment/jenny-drive-fixture.ts";
+import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
 import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
-import { createCatalogueFixture } from "../../src/environment/quotation-fixtures.ts";
+import { readImportWorkbook } from "../../src/utilities/apartment-import.utility.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
 import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
 import { DRIVE_MANAGEMENT_COPY as COPY } from "../../src/constants/drive-management.constant.ts";
 
 const GENERIC_ITEM_ID = "3040587e-87e8-59ba-af32-5dd19177ede9";
-const ensureBuildingCatalogueItem = async () => {
+const ensureGenericCatalogueItem = async () => {
   const db = createTestDatabaseClient();
   await db.connect();
   try {
@@ -64,9 +65,9 @@ const ensureBuildingCatalogueItem = async () => {
   }
 };
 async function measuredPlan(type: "building" | "commercial") {
+  await ensureGenericCatalogueItem();
+  const receiptId = randomUUID();
   if (type === "building") {
-    await ensureBuildingCatalogueItem();
-    const receiptId = randomUUID();
     return {
       receiptId,
       buffer: buildingPlanPdf(receiptId),
@@ -77,15 +78,14 @@ async function measuredPlan(type: "building" | "commercial") {
       total: 67390.2,
     };
   }
-  const item = await createCatalogueFixture({ price: "125.50", description: "QA mechanical unit" });
   return {
-    receiptId: item.sku,
-    buffer: architectPlanPdf(item.sku),
-    catalogueItemId: item.id,
-    description: item.description,
-    quantity: 6,
-    price: 125.5,
-    total: 753,
+    receiptId,
+    buffer: commercialPlanPdf(receiptId, "priced"),
+    catalogueItemId: GENERIC_ITEM_ID,
+    description: "יחידה פנימית",
+    quantity: 2,
+    price: 900,
+    total: 1800,
   };
 }
 const architectJenny = (page: Page) => page.getByRole("dialog", { name: "ג׳ני", exact: true });
@@ -338,6 +338,7 @@ for (const [type, seed] of [
 ] as const) {
   test(`uploaded ${type} PDF is queued, analyzed and priced once using its quotation rules`, async ({
     api,
+    apiAs,
     page,
     request,
   }) => {
@@ -393,6 +394,32 @@ for (const [type, seed] of [
     expect(Number(items[0].quantity)).toBe(expected.quantity);
     expect(Number(items[0].quotedPrice)).toBe(expected.price);
     expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(expected.total);
+    if (type === "commercial") {
+      const workbookPath = `${statusPath}/commercial-costing`;
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        architectJenny(page)
+          .getByRole("button", { name: "הורדת גיליון תמחור פנימי", exact: true })
+          .click(),
+      ]);
+      expect(download.suggestedFilename()).toBe("commercial-costing.xlsx");
+      const workbook = await readImportWorkbook(await readFile(await download.path()));
+      const sheet = workbook.worksheets[1];
+      expect(sheet.views[0].rightToLeft).toBe(true);
+      expect(sheet.getCell("K2").value).toBe("supplier-02");
+      expect(sheet.getCell("L2").value).toBe(sourceId);
+      expect(sheet.getCell("M2").value).toBe(2);
+      expect(sheet.getCell("R2").value).toMatchObject({ formula: "ROUND(E2*P2,2)", result: 1800 });
+      expect(sheet.getCell("Q4").value).toMatchObject({ result: 1150 });
+      await withRolePermissions(
+        USER_ROLES.SECRETARY,
+        [PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ],
+        async () => {
+          const viewer = await apiAs(TEST_USERS[USER_ROLES.SECRETARY]);
+          expect((await viewer.send(HTTP_METHODS.GET, workbookPath)).status()).toBe(403);
+        },
+      );
+    }
     const duplicate = await api.send(
       HTTP_METHODS.POST,
       `/project-drive/${project.id}/architect-draft/retry`,
@@ -426,38 +453,46 @@ for (const [type, seed] of [
   });
 }
 
-test("an unpriced catalogue SKU stays unresolved and never contributes a charge", async ({
-  api,
-  page,
-}) => {
-  const project = await seedStandaloneProject(api, await seedCustomer(api));
-  await provisionDrive(api, project.id);
-  const folder = readRecordRows(
-    await readResponseRecord(await readDriveContents(api, project.id)),
-    "folders",
-  ).find(f => f.name === "מהאדריכל");
-  if (typeof folder?.id !== "string") throw new Error("Architect folder missing");
-  const item = await createCatalogueFixture({ price: "0.0000" });
-  await page.goto(buildProjectRoute(project.id));
-  await selectUploadFolder(page, "מהאדריכל");
-  await createProjectPage(page).uploadInput.setInputFiles({
-    name: "floor.pdf",
-    mimeType: "application/pdf",
-    buffer: architectPlanPdf(item.sku),
+for (const [scenario, question] of [
+  ["missing-price", "חסר מחיר"],
+  ["missing-sheet", "M-07"],
+  ["low-margin", "נמוך מהיעד"],
+] as const) {
+  test(`commercial ${scenario} stays unresolved in Jenny and never contributes a charge`, async ({
+    api,
+    page,
+  }) => {
+    const project = await seedStandaloneProject(api, await seedCustomer(api));
+    await provisionDrive(api, project.id);
+    const folder = readRecordRows(
+      await readResponseRecord(await readDriveContents(api, project.id)),
+      "folders",
+    ).find(f => f.name === "מהאדריכל");
+    if (typeof folder?.id !== "string") throw new Error("Architect folder missing");
+
+    await page.goto(buildProjectRoute(project.id));
+    await selectUploadFolder(page, "מהאדריכל");
+    await createProjectPage(page).uploadInput.setInputFiles({
+      name: "floor.pdf",
+      mimeType: "application/pdf",
+      buffer: commercialPlanPdf(randomUUID(), scenario),
+    });
+    const panel = architectJenny(page);
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("status")).toHaveText("חסר מידע בחומר האדריכל", {
+      timeout: 35000,
+    });
+    await expect(panel.getByRole("listitem").filter({ hasText: question }).first()).toBeVisible();
+    await expect(panel.getByRole("button", { name: "קריאה מחדש", exact: true })).toBeEnabled();
+    const { items } = await listQuotations(api, project.id);
+    expect(items).toHaveLength(1);
+    const quote = await readResponseRecord(
+      await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
+    );
+    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
+    const lines = readRecordRows(quote, "sections").flatMap(section =>
+      readRecordRows(section, "items"),
+    );
+    expect(lines).toHaveLength(0);
   });
-  const panel = architectJenny(page);
-  await expect(panel).toBeVisible();
-  await expect(panel.getByRole("status")).toHaveText("חסר מידע בחומר האדריכל", { timeout: 35000 });
-  await expect(panel.getByRole("listitem").filter({ hasText: item.sku }).first()).toBeVisible();
-  await expect(panel.getByRole("button", { name: "קריאה מחדש", exact: true })).toBeEnabled();
-  const { items } = await listQuotations(api, project.id);
-  expect(items).toHaveLength(1);
-  const quote = await readResponseRecord(
-    await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
-  );
-  expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
-  const lines = readRecordRows(quote, "sections").flatMap(section =>
-    readRecordRows(section, "items"),
-  );
-  expect(lines).toHaveLength(0);
-});
+}

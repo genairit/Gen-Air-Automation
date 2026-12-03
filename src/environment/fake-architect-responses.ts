@@ -19,6 +19,63 @@ export const buildingPlanPdf = (planId: string) =>
     "Supply grilles 0.7,1.1,1.1,0.85; returns 0.9,1.1,0.9; 1 filter; shelter supply",
   ]);
 
+export type CommercialScenario = "priced" | "missing-price" | "missing-sheet" | "low-margin";
+export const commercialPlanPdf = (id: string, scenario: CommercialScenario) =>
+  buildTextPdf([
+    `Commercial ${scenario} plan ${id} M-04 rev 2, scale 5/5; two indoor units, circuit C1; ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
+    `${scenario === "missing-price" ? "Pricing not supplied" : "supplier-02 net 520 overrides list net 650; install cost 50 sell 100"}; general expenses ${scenario === "low-margin" ? "500" : "10"}`,
+  ]);
+function commercialTakeoff(sourceId: string, scenario: CommercialScenario) {
+  const sheet = { number: "M-04", revision: "2" };
+  const source = {
+    sourceId,
+    page: 2,
+    installationCost: 50,
+    installationSelling: 100,
+    sellingRate: null,
+  };
+  return {
+    expectedSheets:
+      scenario === "missing-sheet" ? [sheet, { number: "M-07", revision: "1" }] : [sheet],
+    receivedSheets: [
+      { ...sheet, sourceId, page: 1, knownDimensionMetres: 5, drawingDimensionMetres: 5 },
+    ],
+    inclusions: ["אספקה והתקנה"],
+    exclusions: [],
+    manufacturer: "",
+    targetMargin: null,
+    questions: [],
+    options: [
+      {
+        name: "חלופה א",
+        generalExpenses: scenario === "low-margin" ? 500 : 10,
+        lines: [
+          {
+            sheetNumber: sheet.number,
+            revision: sheet.revision,
+            location: "חדר 1",
+            system: "VRF",
+            floor: "1",
+            circuit: "C1",
+            description: "יחידה פנימית",
+            kind: "equipment",
+            unit: "יחידה",
+            quantity: 2,
+            basis: "טבלת ציוד לפי קומה",
+            reconciled: true,
+            priceSources:
+              scenario === "missing-price"
+                ? []
+                : [
+                    { ...source, version: "2026-12", kind: "price_list", net: 650 },
+                    { ...source, version: "supplier-02", kind: "supplier_offer", net: 520 },
+                  ],
+          },
+        ],
+      },
+    ],
+  };
+}
 export const architectReceiptPath = (planId: string) =>
   join(AUTOMATION_DIRECTORIES.DATABASE, `response-receipt-${planId}.json`);
 
@@ -27,8 +84,13 @@ export async function answerArchitectAnalysis(body: unknown) {
     throw new Error("Expected a non-stored Responses request");
   }
   const format = isRecord(body.text) && isRecord(body.text.format) && body.text.format.name;
-  if (format !== "architect_plan_takeoff" && format !== "building_apartment_takeoff")
+  if (
+    format !== "architect_plan_takeoff" &&
+    format !== "building_apartment_takeoff" &&
+    format !== "commercial_hvac_takeoff"
+  )
     throw new Error("Unexpected takeoff format");
+  let commercial;
   const apartments = [];
   const areas = [];
   for (const message of body.input) {
@@ -46,6 +108,21 @@ export async function answerArchitectAnalysis(body: unknown) {
       if (!sourceId || !part.file_data.startsWith(prefix))
         throw new Error("Missing PDF or Drive source identifier");
       const bytes = Buffer.from(part.file_data.slice(prefix.length), "base64");
+      if (format === "commercial_hvac_takeoff") {
+        const match = bytes
+          .toString("ascii")
+          .match(/Commercial (priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/);
+        if (!match) continue;
+        const [, scenario, id] = match;
+        if (!bytes.equals(commercialPlanPdf(id, scenario as CommercialScenario)))
+          throw new Error("Incomplete commercial plan fixture");
+        commercial = commercialTakeoff(sourceId, scenario as CommercialScenario);
+        await writeFile(
+          architectReceiptPath(id),
+          JSON.stringify({ sourceId, sha256: createHash("sha256").update(bytes).digest("hex") }),
+        );
+        continue;
+      }
       if (format === "building_apartment_takeoff") {
         const id = bytes
           .toString("ascii")
@@ -108,19 +185,30 @@ export async function answerArchitectAnalysis(body: unknown) {
     }
   }
   const text = JSON.stringify(
-    format === "building_apartment_takeoff"
-      ? {
-          scope: "ac",
-          apartments,
-          publicLines: [],
-          questions: apartments.length
-            ? []
-            : ["Missing apartment equipment and quantities in plan"],
-        }
-      : {
-          areas,
-          questions: areas.length ? [] : ["No measured quantities in the drawing"],
-        },
+    format === "commercial_hvac_takeoff"
+      ? (commercial ?? {
+          expectedSheets: [],
+          receivedSheets: [],
+          inclusions: [],
+          exclusions: [],
+          manufacturer: "",
+          targetMargin: null,
+          questions: ["Missing commercial measurements"],
+          options: [],
+        })
+      : format === "building_apartment_takeoff"
+        ? {
+            scope: "ac",
+            apartments,
+            publicLines: [],
+            questions: apartments.length
+              ? []
+              : ["Missing apartment equipment and quantities in plan"],
+          }
+        : {
+            areas,
+            questions: areas.length ? [] : ["No measured quantities in the drawing"],
+          },
   );
   return {
     id: "resp_qa_architect",
