@@ -38,13 +38,23 @@ test("a standalone project page shows its header, intake, customer, team, tasks 
   await projectPage.goto(project.id);
 
   await expect(projectPage.heading(project.name)).toBeVisible();
-  await expect(page.getByText(project.code)).toBeVisible();
   await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
+  const summary = page.getByRole("region", { name: "פרטים", exact: true });
+  await expect(summary.getByText(customer.name, { exact: true })).toBeVisible();
+  await expect(summary.getByText(project.code, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "tasks");
-  await expect(page.getByText(task.title, { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "משימות", exact: true })
+      .getByText(task.title, { exact: true }),
+  ).toBeVisible();
   await openWorkspaceTab(page, "details");
-  await expect(page.getByText(FAKE_PLACES[0].formattedAddress).first()).toBeVisible();
-  await expect(page.getByText(customer.name)).not.toHaveCount(0);
+  const intake = projectPage
+    .heading(project.name)
+    .locator("xpath=ancestor::section[1]")
+    .locator("details[open]");
+  await expect(intake.getByText(FAKE_PLACES[0].formattedAddress, { exact: true })).toBeVisible();
+  await expect(intake.getByText(customer.name, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "people");
   await expect(page.getByText(PROJECT_PAGE_COPY.TEAM_TITLE)).toBeVisible();
   await openWorkspaceTab(page, "history");
