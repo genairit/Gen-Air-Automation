@@ -38,7 +38,7 @@ export const BOARD_COPY = {
   ALL_STATUSES: "כל הסטטוסים",
   LOADING: "טוען את לוח הפרויקטים...",
   NO_RESULTS: "לא נמצאו פרויקטים שמתאימים לחיפוש או לשלב שנבחר",
-  SEARCH_PLACEHOLDER: "חיפוש פרויקטים, מזהה או קבלן...",
+  SEARCH_PLACEHOLDER: "חיפוש לפי שם, קוד, כתובת או לקוח",
 } as const;
 
 export const CUSTOMERS_COPY = {
