@@ -324,7 +324,17 @@ const fakeMethods = {
     foldersByParentAndName.set(folderKey(destinationFolderId, source.name), fileId);
   },
   countDescendantFiles: async ids => new Map(ids.map(id => [id, 2])),
-  listChildren: async id => fixtureChildren(id).map(displayItem),
+  listChildren: async id => {
+    const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
+    if (
+      directory &&
+      /^qa-project-[0-9a-f-]+$/.test(id) &&
+      existsSync(join(directory, `fail-list-${id}`))
+    ) {
+      throw new Error("Fake Drive folder listing failed");
+    }
+    return fixtureChildren(id).map(displayItem);
+  },
   listAll: async query => {
     const parentIds = Array.from(query.matchAll(/'([^']+)' in parents/g), match => match[1]);
     if (parentIds.length === 0) {
