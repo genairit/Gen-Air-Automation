@@ -4,7 +4,6 @@ import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
-import { workspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { seedCustomer, seedStandaloneProject } from "../../src/api/seed-data.ts";
 import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
 import { AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
@@ -38,9 +37,7 @@ test("Engineering drawing retains manager and customer decisions against the rev
   expect(first.status()).toBe(HTTP_STATUS.CREATED);
   const firstRevision = (await first.json()) as { id: string; version: number };
   const workspace = buildProjectRoute(project.id);
-  const currentStage = page
-    .getByRole("list", { name: "שלבי הפרויקט", exact: true })
-    .locator('[aria-current="step"]');
+  const currentStage = page.locator('[aria-label="שלבי הפרויקט"]').locator('[aria-current="step"]');
   await page.goto(workspace);
   await expect(currentStage).toContainText("תוכנית");
   const firstDecision = `${path}/${firstRevision.id}/decision`;
@@ -89,10 +86,10 @@ test("Engineering drawing retains manager and customer decisions against the rev
   const reviewUrl = `${workspace}?tab=files&fileView=review`;
   await page.goto(`${workspace}?tab=drawings`);
   await expect(page).toHaveURL(reviewUrl);
-  await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText("קבצים");
   await expect(currentStage).toContainText("אישורים");
   await expect(page.getByRole("tab", { name: "תוכניות הנדסה", exact: true })).toHaveCount(0);
-  const files = page.getByRole("tabpanel", { name: "קבצים", exact: true });
+  const files = page.getByRole("dialog", { name: "אישור תוכניות", exact: true });
   const panel = files.getByRole("region", { name: "תוכניות הנדסיות", exact: true });
   await expect(panel).toBeVisible();
   await page.reload();
@@ -101,9 +98,6 @@ test("Engineering drawing retains manager and customer decisions against the rev
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const complete = panel.getByRole("button", { name: "סיום בדיקה הנדסית", exact: true });
   await expect(complete).toBeDisabled();
-  await files
-    .getByRole("button", { name: "בדיקת תוכנית", exact: true })
-    .evaluate(el => el.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: info.outputPath("drawing-review-mobile.png") });
   await panel.getByRole("button", { name: "תוכנית", exact: true }).click();
   await expect(panel.getByRole("link", { name: "הורדת גרסת PDF זו" })).toBeVisible();

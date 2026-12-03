@@ -12,13 +12,18 @@ import {
   mockDriveManagement,
 } from "../../src/mocks/drive-management.mock.ts";
 
+import {
+  openProjectTasks,
+  openWorkspaceTab,
+  projectTasksDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import { seedUser } from "../../src/api/seed-data.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { ROOT_FOLDER_ID, MOCK_DRIVE_FILE } from "../../src/mocks/drive.mock.ts";
-import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { PROJECT_CONTACT_ROLES } from "../../src/constants/project-contact-role.constant.ts";
 import { buildApartmentRoute, buildProjectRoute } from "../../src/utilities/route.utility.ts";
 import { seedRoleContact, contactRolePath } from "../../src/api/project-contact-roles.api.ts";
@@ -52,21 +57,21 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
           ? buildApartmentRoute(parent.id, project.id)
           : buildProjectRoute(project.id),
       );
-      await openWorkspaceTab(page, "tasks");
-      const tabs = page.getByRole("tablist", { name: "לשוניות הפרויקט", exact: true });
-      const create = createProjectPage(page).newTaskButton;
-      const row = page.getByRole("button", { name: task.title, exact: true });
+      await openProjectTasks(page);
+      const tasks = projectTasksDialog(page);
+      const create = tasks.getByRole("button", { name: "+ משימה", exact: true });
+      const row = tasks.getByRole("button", { name: task.title, exact: true });
       await expect(create).toBeVisible();
-      const tabBox = await tabs.boundingBox(),
-        createBox = await create.boundingBox(),
-        rowBox = await row.boundingBox();
-      expect(tabBox && createBox && rowBox).toBeTruthy();
+      await expect(row).toBeInViewport();
       if (width === 1280) {
-        expect(createBox!.y).toBeGreaterThanOrEqual(tabBox!.y + tabBox!.height);
-        const gap = rowBox!.y - (createBox!.y + createBox!.height);
+        const createBox = await create.boundingBox();
+        const rowBox = await row.boundingBox();
+        if (!createBox || !rowBox) throw new Error("Expected task controls inside the dialog");
+        const gap = rowBox.y - (createBox.y + createBox.height);
         expect(gap).toBeGreaterThanOrEqual(0);
         expect(gap).toBeLessThanOrEqual(24);
       }
+      await tasks.getByRole("button", { name: "סיום", exact: true }).click();
       await openWorkspaceTab(page, "people");
       const people = page.getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true });
       if (width === 390)
@@ -167,14 +172,14 @@ for (const width of [1280, 390]) {
   });
 }
 
-test("additional contacts paginate while each professional role remains visible", async ({
+test("additional contacts append while each professional role remains available", async ({
   page,
   api,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const project = await seedStandaloneProject(api, await seedCustomer(api));
-  const contacts = [];
-  for (let i = 0; i < 5; i++) {
+  const contacts: Awaited<ReturnType<typeof seedRoleContact>>[] = [];
+  for (let i = 0; i < 12; i++) {
     const contact = await seedRoleContact(api);
     contacts.push(contact);
     expect(
@@ -188,32 +193,22 @@ test("additional contacts paginate while each professional role remains visible"
   }
   await createProjectPage(page).goto(project.id);
   await openWorkspaceTab(page, "people");
-  const next = page.getByRole("button", { name: "אנשי קשר הבאים", exact: true });
-  await expect(next).toBeEnabled();
-  const visited = new Set<string>();
-  for (let i = 0; i < 3; i++) {
-    for (const contact of contacts)
-      if (await page.getByText(contact.name, { exact: true }).isVisible()) visited.add(contact.id);
-    await expect(page.getByText("אדריכל", { exact: true })).toBeVisible();
-    if (i < 2) {
-      const visibleNames = [];
-      for (const contact of contacts)
-        if (await page.getByText(contact.name, { exact: true }).isVisible())
-          visibleNames.push(contact.name);
-      await next.click();
-      await expect(page.getByText(visibleNames[0], { exact: true })).toHaveCount(0);
-    }
-  }
-  expect(visited.size).toBe(contacts.length);
+  const panel = page.getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true });
+  await expect
+    .poll(async () => {
+      await panel.evaluate(el => el.scrollTo(0, el.scrollHeight));
+      return Promise.all(
+        contacts.map(contact => panel.getByText(contact.name, { exact: true }).count()),
+      );
+    })
+    .toEqual(contacts.map(() => 1));
+  await expect(panel.getByText("אדריכל", { exact: true })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
   ).toBeLessThanOrEqual(1);
 });
 
-test("assigned team has compact callable rows and paginates every member", async ({
-  page,
-  api,
-}) => {
+test("assigned team appends members and retains compact callable rows", async ({ page, api }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const project = await seedStandaloneProject(api, await seedCustomer(api));
   const users: Awaited<ReturnType<typeof seedUser>>[] = [];
@@ -234,24 +229,26 @@ test("assigned team has compact callable rows and paginates every member", async
   );
   await createProjectPage(page).goto(project.id);
   await openWorkspaceTab(page, "people");
-  for (const user of users.slice(0, 5)) {
+  const panel = page.getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true });
+  const lastUser = users[users.length - 1];
+  await expect
+    .poll(async () => {
+      await panel.evaluate(el => el.scrollTo(0, el.scrollHeight));
+      return panel.getByText(`${lastUser.firstName} ${lastUser.lastName}`, { exact: true }).count();
+    })
+    .toBe(1);
+  for (const user of users) {
     await expect(
-      page.getByText(`${user.firstName} ${user.lastName}`, { exact: true }),
+      panel.getByText(`${user.firstName} ${user.lastName}`, { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: `התקשר ${user.firstName} ${user.lastName}`, exact: true }),
+      panel.getByRole("button", {
+        name: `התקשר ${user.firstName} ${user.lastName}`,
+        exact: true,
+      }),
     ).toBeVisible();
   }
-  await page.getByRole("button", { name: "עובדים הבאים", exact: true }).click();
-  await expect(
-    page.getByText(`${users[5].firstName} ${users[5].lastName}`, { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(`${users[0].firstName} ${users[0].lastName}`, { exact: true }),
-  ).toHaveCount(0);
   expect(
-    await page
-      .getByRole("tabpanel", { name: "אנשי קשר וצוות", exact: true })
-      .evaluate(el => el.scrollHeight - el.clientHeight),
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
   ).toBeLessThanOrEqual(1);
 });

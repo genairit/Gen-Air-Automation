@@ -100,14 +100,16 @@ for (const width of [1280, 390]) {
     await openWorkspaceTab(page, "files");
     const files = page.getByRole("tabpanel", { name: "קבצים", exact: true });
     await expect(files).toBeVisible();
-    const drive = files.getByRole("button", { name: "תיקיות ומסמכים", exact: true });
-    const review = files.getByRole("button", { name: "בדיקת תוכנית", exact: true });
-    await expect(drive).toHaveAttribute("aria-pressed", "true");
-    await review.click();
+    await expect(files.getByRole("tablist")).toHaveCount(0);
+    await expect(files.getByRole("button", { name: "בדיקת תוכנית", exact: true })).toHaveCount(0);
+    await files.getByRole("button", { name: "אישור תוכניות", exact: true }).click();
     await expect(page).toHaveURL(`${workspace}?tab=files&fileView=review`);
-    await expect(review).toHaveAttribute("aria-pressed", "true");
-    await expect(files.getByRole("region", { name: "תוכניות הנדסיות", exact: true })).toBeVisible();
-    await drive.click();
+    const dialog = page.getByRole("dialog", { name: "אישור תוכניות", exact: true });
+    await expect(
+      dialog.getByRole("region", { name: "תוכניות הנדסיות", exact: true }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "סיום", exact: true }).click();
+    await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(`${workspace}?tab=files`);
     await expect(overview).toBeHidden();
   });

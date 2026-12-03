@@ -3,29 +3,66 @@ import { createLoginPage } from "../../src/pages/login.page.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { SETTINGS_COPY } from "../../src/constants/copy.constant.ts";
 import { createSettingsPage } from "../../src/pages/settings.page.ts";
-import { findMainContent } from "../../src/pages/layout.component.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_PASSWORD } from "../../src/constants/test-users.constant.ts";
-import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 
 const NEW_PASSWORD = "Changed456!";
 
 const MISMATCHED_CONFIRMATION = `${NEW_PASSWORD}x`;
 const WRONG_CURRENT_PASSWORD = "NotCurrent456!";
 
-const STATUS_NAMES_IN_ORDER = Object.values(PROJECT_STATUS_NAMES);
-const STATUSES_IN_ORDER = new RegExp(STATUS_NAMES_IN_ORDER.join(".*"));
-
-test("the project statuses card lists the four fixed statuses in order", async ({ page, api }) => {
-  const settingsPage = createSettingsPage(page);
-
-  await settingsPage.goto();
-
-  await expect(page.getByText(SETTINGS_COPY.STAGES_TITLE)).toBeVisible();
-  await expect(findMainContent(page)).toContainText(STATUSES_IN_ORDER);
-  const statuses = await api.getProjectStages();
-  expect(statuses.map(status => status.name)).toEqual(STATUS_NAMES_IN_ORDER);
-});
+for (const width of [1280, 390]) {
+  test(`appearance persists and password field labels fit on one line at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await createSettingsPage(page).goto();
+    const appearance = page.getByRole("group", { name: "מראה האפליקציה" });
+    for (const [name, mode] of [
+      ["כהה", "dark"],
+      ["בהיר", "light"],
+    ]) {
+      await appearance.getByRole("button", { name, exact: true }).click();
+      await page.reload();
+      await expect(appearance.getByRole("button", { name, exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(page.locator("html")).toHaveAttribute("data-color-mode", mode);
+      if (width === 1280) {
+        const logo = page
+          .getByRole("complementary")
+          .getByRole("img", { name: "GENAIR", exact: true });
+        await expect(logo).toBeVisible();
+        if (mode === "dark") {
+          await expect(logo).toHaveCSS("mask-image", /url\(.+\)/);
+          await expect(logo).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+          await expect(logo).toHaveCSS(
+            "background-image",
+            /rgb\(0, 173, 239\).*rgb\(138, 194, 250\)/,
+          );
+        } else {
+          await expect(logo).toHaveAttribute("src", /.+/);
+        }
+      }
+    }
+    await expect(page.getByText(SETTINGS_COPY.STAGES_TITLE)).toHaveCount(0);
+    for (const text of ["סיסמה נוכחית", "סיסמה חדשה", "אימות סיסמה"]) {
+      const label = page.locator("label").filter({ hasText: text });
+      await expect(label).toBeVisible();
+      expect(
+        await label.evaluate(element => {
+          const range = document.createRange();
+          const node = element.firstChild;
+          if (!node || node.nodeType !== Node.TEXT_NODE)
+            throw new Error("Password label text missing");
+          range.selectNodeContents(node);
+          return new Set(Array.from(range.getClientRects(), rect => rect.top)).size;
+        }),
+      ).toBe(1);
+    }
+  });
+}
 
 test("mismatched passwords keep the update button disabled", async ({ page }) => {
   const settingsPage = createSettingsPage(page);

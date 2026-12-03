@@ -15,6 +15,12 @@ import {
   toDateInputValue,
 } from "../../src/pages/date-field.component.ts";
 
+import {
+  openProjectTasks,
+  openWorkspaceTab,
+  projectTasksDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import { ROUTES } from "../../src/constants/routes.constant.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { selectOption } from "../../src/pages/select.component.ts";
@@ -28,7 +34,6 @@ import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
 import { getAuthStatePath } from "../../src/utilities/auth-state.utility.ts";
 import { isTaskCreationRequest } from "../../src/utilities/response.utility.ts";
 import { HTTP_STATUS, HTTP_METHODS } from "../../src/constants/http.constant.ts";
-import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { TASK_TYPES, PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 import { createUniqueEmail, createUniqueName } from "../../src/utilities/test-data.utility.ts";
 import { contactSearchInput, projectContactsSection } from "../../src/pages/contact-search.page.ts";
@@ -185,8 +190,11 @@ test("project entry point retains selected project and offers explicit task type
   const project = await seedStandaloneProject(api, await seedCustomer(api));
   const projectPage = createProjectPage(page);
   await projectPage.goto(project.id);
-  await expect(page.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
   await expect(projectPage.stagePicker).toHaveValue(PROJECT_STATUS_NAMES.NOT_STARTED);
+  await openProjectTasks(page);
+  await expect(
+    projectTasksDialog(page).getByText("אין משימות עדיין", { exact: true }),
+  ).toBeVisible();
   await projectPage.newTaskButton.click();
   await expect(page.getByRole("menuitem", { name: /הצעת מחיר/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /תכנון/ })).toBeVisible();
@@ -204,6 +212,7 @@ test("project card deliberately creates a quotation task and reopens the occupie
   const project = await seedStandaloneProject(api, await seedCustomer(api));
   await createProjectPage(page).goto(project.id);
   const title = createUniqueName("הצעת מחיר ידנית");
+  await openProjectTasks(page);
   await createProjectPage(page).newTaskButton.click();
   await page.getByRole("menuitem", { name: /הצעת מחיר/ }).click();
   const form = createTaskFormPage(page);
@@ -218,7 +227,8 @@ test("project card deliberately creates a quotation task and reopens the occupie
   expect(task).toMatchObject({ title, taskType: TASK_TYPES.QUOTATION });
 
   await createProjectPage(page).goto(project.id);
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await openProjectTasks(page);
+  await expect(projectTasksDialog(page).getByText(title, { exact: true })).toBeVisible();
   await createProjectPage(page).newTaskButton.click();
   await page.getByRole("menuitem", { name: /הצעת מחיר.*פתח משימה קיימת/ }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
@@ -280,12 +290,17 @@ test("protected task details expose readonly type/resume help and allow optional
   await expect.poll(async () => (await api.getTask(task.id)).dueDate).toBeNull();
 });
 
-test("Settings exposes four fixed project statuses with no editing controls", async ({ page }) => {
+test("project statuses remain fixed after moving their display out of Settings", async ({
+  api,
+  page,
+}) => {
+  const stages = await api.getProjectStages();
+  expect(stages.map(stage => stage.name)).toEqual(Object.values(PROJECT_STATUS_NAMES));
   await page.goto(ROUTES.SETTINGS);
-  for (const label of Object.values(PROJECT_STATUS_NAMES)) {
-    await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "מראה האפליקציה" })).toBeVisible();
+  for (const name of Object.values(PROJECT_STATUS_NAMES)) {
+    await expect(page.getByText(name, { exact: true })).toHaveCount(0);
   }
-  await expect(page.getByRole("button", { name: /הוסף סטטוס|מחק סטטוס/ })).toHaveCount(0);
 });
 
 test.describe("personal tasks preserve legacy metadata and type badges", () => {
@@ -355,7 +370,10 @@ test("maximum project title fits the task workspace and the mobile Projects boar
   ).toBe(HTTP_STATUS.CREATED);
   await page.setViewportSize(VIEWPORTS.MOBILE);
   await createProjectPage(page).goto(project.id);
-  await expect(page.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
+  await openProjectTasks(page);
+  const tasks = projectTasksDialog(page);
+  await expect(tasks.getByText("אין משימות עדיין", { exact: true })).toBeVisible();
+  await tasks.getByRole("button", { name: "סיום", exact: true }).click();
   await openWorkspaceTab(page, "people");
   await page
     .getByRole("group", { name: "צוות ואנשי קשר", exact: true })
@@ -389,10 +407,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, VIEWPORTS.MOBILE]) {
       description: "משימה ידנית",
     });
     await createProjectPage(page).goto(project.id);
-    await expect(page.getByText(`הצעת מחיר — ${project.name}`, { exact: true })).toBeVisible();
+    await openProjectTasks(page);
+    await expect(
+      projectTasksDialog(page).getByText(`הצעת מחיר — ${project.name}`, { exact: true }),
+    ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("project.png"), fullPage: true });
-    await createProjectPage(page).newTaskButton.click();
-    await page.getByRole("menuitem", { name: /כללי/ }).click();
+    await createTaskFormPage(page).open();
     await expect(createTaskFormPage(page).form).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("new-task.png"), fullPage: true });
     await createTaskPage(page).goto(task.id);
@@ -401,9 +421,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, VIEWPORTS.MOBILE]) {
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("task.png"), fullPage: true });
     await page.goto(ROUTES.SETTINGS);
-    await expect(
-      page.getByText(PROJECT_STATUS_NAMES.NOT_STARTED, { exact: true }).first(),
-    ).toBeVisible();
+    await expect(page.getByRole("group", { name: "מראה האפליקציה" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("settings.png"), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
