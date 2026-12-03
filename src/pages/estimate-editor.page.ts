@@ -1,4 +1,4 @@
-import type { Page, Locator } from "@playwright/test";
+import { expect, type Page, type Locator } from "@playwright/test";
 
 export const createEstimateEditorPage = (page: Page) => {
   const table = page.getByRole("table", { name: "פריטים מהקטלוג לפי אזור", exact: true });
@@ -13,11 +13,10 @@ export const createEstimateEditorPage = (page: Page) => {
   ): Promise<void> => {
     const field = row.getByRole("combobox", { name: "בחירת פריט מהקטלוג", exact: true });
     await field.click();
-    await page
-      .getByRole("dialog", { name: "בחירת פריט מהקטלוג", exact: true })
-      .getByRole("combobox")
-      .fill(sku);
-    await page.getByRole("option", { name: `${sku} · ${description}`, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "בחירת פריט מהקטלוג", exact: true });
+    await dialog.getByRole("combobox").fill(sku);
+    await dialog.getByRole("option", { name: `${sku} · ${description}`, exact: true }).click();
+    await expect(dialog).toBeHidden();
   };
   const details = async (row: Locator): Promise<Locator> => {
     const id = await row
