@@ -222,7 +222,7 @@ test("apartments globally collide with standalone preflight and another building
     buffer: await makeImportWorkbook([buildImportRow(buildCustomerInput(), number)]),
   });
   await expect(
-    dialog.getByText("קיים כבר פרויקט בשם הדירה במערכת; לא נשמרו שינויים משורה זו", {
+    dialog.getByText("קיים כבר תיק בשם הדירה במערכת; לא נשמרו שינויים משורה זו", {
       exact: true,
     }),
   ).toBeVisible();

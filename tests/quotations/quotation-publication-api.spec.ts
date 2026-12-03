@@ -219,7 +219,7 @@ test("Worker preserves the approved proposal revision through customer delivery 
   const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
   await page.goto(new URL(buildProjectRoute(fixture.project.id), URLS.FRONTEND).href);
   const currentStage = page
-    .getByRole("list", { name: "שלבי הפרויקט", exact: true })
+    .getByRole("list", { name: "שלבי התיק", exact: true })
     .locator('[aria-current="step"]');
   await expect(currentStage).toContainText("הצעה");
   const accepted = await api.send(HTTP_METHODS.POST, acceptancePath, {
@@ -236,9 +236,7 @@ test("Worker preserves the approved proposal revision through customer delivery 
   await expect(orders.getByText(approved.number, { exact: true })).toBeVisible();
   await openWorkspaceTab(page, "quotations");
   const proposals = page.getByRole("tabpanel", { name: "הצעות מחיר", exact: true });
-  await expect(
-    proposals.getByText("אין עדיין הצעות מחיר בפרויקט זה.", { exact: true }),
-  ).toBeVisible();
+  await expect(proposals.getByText("אין עדיין הצעות מחיר בתיק זה.", { exact: true })).toBeVisible();
   expect(await readQueue(TASK_STATUSES.WAITING_FOR_RESPONSE)).toMatchObject({
     items: expect.not.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
   });

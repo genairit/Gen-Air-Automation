@@ -452,9 +452,7 @@ test("account switch discards a delayed retry result and keeps the next account 
   await login.login(nextUser);
   await expect(page).toHaveURL(ROUTES.BOARD);
   await editor.goto(quotation.id);
-  await expect(
-    page.getByText("אין פרויקט מקושר לשמירת הקובץ ב-Drive", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("אין תיק מקושר לשמירת הקובץ ב-Drive", { exact: true })).toBeVisible();
   release.resolve();
   await expect(page.getByText(COPY.published, { exact: true })).toHaveCount(0);
   await expect(

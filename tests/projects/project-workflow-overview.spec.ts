@@ -42,7 +42,7 @@ for (const width of [1280, 390]) {
 
     await expect(workspaceTab(page, "overview")).toHaveAttribute("aria-selected", "true");
     await expect(workspaceTab(page, "overview")).toBeInViewport({ ratio: 1 });
-    const stages = page.getByRole("list", { name: "שלבי הפרויקט", exact: true });
+    const stages = page.getByRole("list", { name: "שלבי התיק", exact: true });
     await expect(stages).toBeInViewport({ ratio: 1 });
     await expect(stages.getByRole("listitem")).toHaveText([
       "הצעה",
@@ -55,9 +55,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
     }
     const overview = page.getByRole("tabpanel", { name: "סקירה", exact: true });
-    await expect(
-      overview.getByRole("heading", { name: "מה יש בפרויקט", exact: true }),
-    ).toBeVisible();
+    await expect(overview.getByRole("heading", { name: "מה יש בתיק", exact: true })).toBeVisible();
     await expect(overview.getByRole("heading", { name: "פרטים", exact: true })).toBeVisible();
     await expect(overview.getByRole("heading", { name: "אנשי קשר", exact: true })).toBeVisible();
     if (width === 1280) {
@@ -74,7 +72,7 @@ for (const width of [1280, 390]) {
     await expect(quotationRow).toBeVisible();
     await expect(overview.getByText(unrelated.number, { exact: true })).toHaveCount(0);
     const workCard = await overview
-      .getByRole("region", { name: "מה יש בפרויקט", exact: true })
+      .getByRole("region", { name: "מה יש בתיק", exact: true })
       .boundingBox();
     const detailsCard = await overview
       .getByRole("region", { name: "פרטים", exact: true })
@@ -87,7 +85,7 @@ for (const width of [1280, 390]) {
     );
     await page.screenshot({ path: info.outputPath(`project-overview-${width}.png`) });
     await overview
-      .getByRole("heading", { name: "מה יש בפרויקט", exact: true })
+      .getByRole("heading", { name: "מה יש בתיק", exact: true })
       .evaluate(el => el.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: info.outputPath(`project-overview-content-${width}.png`) });
 

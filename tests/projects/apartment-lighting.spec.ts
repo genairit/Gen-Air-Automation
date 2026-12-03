@@ -48,7 +48,7 @@ test("apartment detail follows live building lighting until a local override is 
     .getByText("הנמכה כללית לתאורה", { exact: true })
     .first()
     .locator("xpath=ancestor::section[1]");
-  await expect(lightingCard.getByText("מפרויקט האב", { exact: true })).toBeVisible();
+  await expect(lightingCard.getByText("מתיק האב", { exact: true })).toBeVisible();
   await expect(lightingCard.getByText("25 ס״מ", { exact: true })).toBeVisible();
   expect(await readLighting(api, first.id)).toMatchObject({
     hasOwnLighting: false,
@@ -97,7 +97,7 @@ test("apartment detail follows live building lighting until a local override is 
     generalLightingCeilingLoweringHeight: null,
   });
   await lightingCard.getByRole("button", { name: "חזור לערך הבניין" }).click();
-  await expect(lightingCard.getByText("מפרויקט האב", { exact: true })).toBeVisible();
+  await expect(lightingCard.getByText("מתיק האב", { exact: true })).toBeVisible();
   await expect(lightingCard.getByText("35 ס״מ", { exact: true })).toBeVisible();
   expect(await readLighting(api, first.id)).toMatchObject({
     hasOwnLighting: false,
@@ -125,7 +125,7 @@ test("apartment creation shows inherited lowering, validates centimeters, and sa
     .getByText("הנמכה כללית לתאורה", { exact: true })
     .first()
     .locator("xpath=ancestor::section[1]");
-  await expect(lightingCard.getByText("מפרויקט האב", { exact: true })).toBeVisible();
+  await expect(lightingCard.getByText("מתיק האב", { exact: true })).toBeVisible();
   await expect(lightingCard.getByText("25 ס״מ", { exact: true })).toBeVisible();
   await lightingCard.getByRole("button", { name: "שנה לדירה זו" }).click();
   const height = lightingCard.getByPlaceholder(PROJECT_CONSTRAINTS.HEIGHT_PLACEHOLDER);

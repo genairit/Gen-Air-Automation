@@ -104,7 +104,7 @@ test("Project estimate cards match quotation surfaces, typography, badges and re
       await card.getByText(names[0], { exact: true }).click();
     }
     await expect(page.getByRole("heading", { name: names[0], exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "חזרה לכתבי הכמויות בפרויקט", exact: true }).click();
+    await page.getByRole("button", { name: "חזרה לכתבי הכמויות בתיק", exact: true }).click();
     await expect(card).toBeVisible();
   }
 });

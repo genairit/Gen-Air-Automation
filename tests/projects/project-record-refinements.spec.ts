@@ -94,7 +94,7 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
       }
       const disclosure = upper.getByRole("button", { name: "פרטים נוספים", exact: true });
       await expect(disclosure).toBeVisible();
-      const stages = upper.getByRole("list", { name: "שלבי הפרויקט", exact: true });
+      const stages = upper.getByRole("list", { name: "שלבי התיק", exact: true });
       await expect(stages).toBeVisible();
       const tab = page.locator('[role="tab"][aria-selected="true"]');
       const geometry = async () =>
@@ -130,7 +130,7 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
       await openWorkspaceTab(page, "people");
       if (width === 390) await page.getByRole("button", { name: "אנשי קשר", exact: true }).click();
       await expect(page.getByRole("button", { name: "שייך יועץ", exact: true })).toBeEnabled();
-      for (const title of ["אדריכל", "מנהל פרויקט", "יועץ"]) {
+      for (const title of ["אדריכל", "מנהל תיק", "יועץ"]) {
         await expect(page.getByText(title, { exact: true })).toBeVisible();
         if (width === 1280)
           await expect(page.getByText(title, { exact: true })).toBeInViewport({ ratio: 1 });

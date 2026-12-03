@@ -35,7 +35,7 @@ import { workspaceTab, openWorkspaceTab } from "../../src/pages/project-workspac
 const quotationsPanel = (page: Page) => page.getByRole("tabpanel", { name: "הצעות מחיר" });
 const createButton = (page: Page) =>
   page.getByRole("button", { name: "הצעת מחיר חדשה", exact: true });
-const emptyMessage = "אין עדיין הצעות מחיר בפרויקט זה.";
+const emptyMessage = "אין עדיין הצעות מחיר בתיק זה.";
 
 for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const) {
   test(`${kind} quotation creation uses the allowed path for the project and customer`, async ({
@@ -74,7 +74,7 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
       await expect(action).toHaveCount(0);
       await panel.getByRole("button", { name: "העלאת תוכניות להצעה", exact: true }).click();
       await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
-      const message = "בפרויקט זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.";
+      const message = "בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.";
       await page.goto(`/projects/${project.id}/quotations/new`);
       await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
       await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
@@ -190,7 +190,7 @@ test("a customerless apartment cannot create a quotation; readers can see the ta
   await page.goto(route);
   await openWorkspaceTab(page, "quotations");
   await createButton(page).click();
-  await expect(page.getByText("יש לקשר לקוח לפרויקט כדי ליצור הצעת מחיר.")).toBeVisible();
+  await expect(page.getByText("יש לקשר לקוח לתיק כדי ליצור הצעת מחיר.")).toBeVisible();
   await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
   await withRolePermissions(
     USER_ROLES.ENGINEER,

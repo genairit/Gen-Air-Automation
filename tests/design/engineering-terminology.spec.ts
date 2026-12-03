@@ -165,7 +165,7 @@ test("new contact suggestion uses engineering wording without rewriting a legacy
   const manageContacts = page.getByRole("button", { name: "ניהול אנשי קשר נוספים", exact: true });
   const card = page.getByRole("dialog", { name: "ניהול אנשי קשר נוספים", exact: true });
   await expect(
-    findCardByTitle(page, "אנשי קשר בפרויקט או בדירה").getByText(originalName, { exact: false }),
+    findCardByTitle(page, "אנשי קשר בתיק או בדירה").getByText(originalName, { exact: false }),
   ).toBeVisible();
   await manageContacts.click();
   await card.getByRole("button", { name: "ערוך איש קשר", exact: true }).click();

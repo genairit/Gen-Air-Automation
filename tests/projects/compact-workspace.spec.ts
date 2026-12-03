@@ -77,7 +77,7 @@ for (const kind of ["standalone", "building", "apartment"] as const) {
       if (width === 390)
         await people.getByRole("button", { name: "אנשי קשר", exact: true }).click();
       await expect(people.getByText("אדריכל", { exact: true })).toBeVisible();
-      await expect(people.getByText("מנהל פרויקט", { exact: true })).toBeVisible();
+      await expect(people.getByText("מנהל תיק", { exact: true })).toBeVisible();
       await expect(people.getByText("יועץ", { exact: true })).toBeVisible();
       await expect(people.getByText(contact.name, { exact: true })).toBeVisible();
       await people.getByRole("button", { name: "ערוך אדריכל", exact: true }).click();

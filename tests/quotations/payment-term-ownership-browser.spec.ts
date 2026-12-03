@@ -55,7 +55,7 @@ test("quotation copies customer custom stages, protects local overrides on custo
   await quote.saved(() => payment.percent(1).fill("70"));
   await quote.showDetails();
   await quote.chooseEntity(COPY.QUOTE_CUSTOMER, replacement.name);
-  await quote.selectEntity("פרויקט *", replacementProject.name);
+  await quote.selectEntity("תיק *", replacementProject.name);
   await expect(payment.percent()).toHaveValue("30");
   await expect(payment.percent(1)).toHaveValue("70");
   await expect(quote.field(COPY.QUOTE_NOTE)).toHaveValue(CUSTOMER_PAYMENT_SCHEDULE.NOTE);
@@ -85,7 +85,7 @@ test("quotation copies customer custom stages, protects local overrides on custo
   await expect(payment.percent()).toHaveValue(CUSTOMER_PAYMENT_SCHEDULE.REPLACEMENT[0].percent);
   await quote.showDetails();
   await quote.chooseEntity(COPY.QUOTE_CUSTOMER, unset.name);
-  await quote.selectEntity("פרויקט *", unsetProject.name);
+  await quote.selectEntity("תיק *", unsetProject.name);
   await expect(page.getByText(CUSTOMER_PAYMENT_COPY.NO_DEFAULT, { exact: true })).toBeVisible();
   await expect(apply).toHaveCount(0);
   await expect(payment.percent()).toHaveValue(CUSTOMER_PAYMENT_SCHEDULE.REPLACEMENT[0].percent);
@@ -155,7 +155,7 @@ test("failed and stale customer-default responses cannot replace quotation stage
         new URL(response.url()).pathname.endsWith(buildQuotationPath(initial.id)),
     );
     await quote.chooseEntity(COPY.QUOTE_CUSTOMER, current.name);
-    await quote.chooseEntity("פרויקט *", currentProject.name);
+    await quote.chooseEntity("תיק *", currentProject.name);
     expect((await selectionSaved).status()).toBe(HTTP_STATUS.OK);
     await expect(quote.button(CUSTOMER_PAYMENT_COPY.RETRY)).toBeVisible();
     release.resolve();

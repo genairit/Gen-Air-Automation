@@ -16,7 +16,7 @@ import { seedNamedBoq, reviseNamedBoqCost } from "../../src/environment/project-
 
 const COPY = {
   tab: "כתבי רכש",
-  empty: "אין כתבי רכש בפרויקט זה",
+  empty: "אין כתבי רכש בתיק זה",
   loading: "טוען כתבי רכש...",
   retry: "נסה שוב",
 } as const;

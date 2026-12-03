@@ -87,7 +87,7 @@ test("quotation workspace keeps compact metadata, linked rows, payments and revi
   const details = page.getByRole("button", { name: /פרטי הצעה/ });
   await expect(details).toHaveAttribute("aria-expanded", "false");
   await quote.showDetails();
-  for (const name of ["לקוח *", "פרויקט *", "סוכן מכירות (אופציונלי)", "תאריך", "הנחה %"])
+  for (const name of ["לקוח *", "תיק *", "סוכן מכירות (אופציונלי)", "תאריך", "הנחה %"])
     await expect(quote.field(name)).toBeVisible();
   await details.click();
   for (const section of quotation.sections)
