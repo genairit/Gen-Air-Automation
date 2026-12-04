@@ -18,7 +18,16 @@ test("contacts paginate inside the table and stop scrolling at the last contact"
   await page.setViewportSize({ width: 1280, height: 760 });
   await page.goto("/contacts");
   const search = page.getByRole("searchbox", { name: "חיפוש אנשי קשר" });
+  const firstPage = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith("/contact-directory/page") &&
+      url.searchParams.get("search") === prefix &&
+      !url.searchParams.has("cursor")
+    );
+  });
   await search.fill(prefix);
+  await firstPage;
   const table = page.locator('[data-app-scroll-region="table"]');
   const rows = table.getByRole("row").filter({ hasText: prefix });
   await expect(rows).toHaveCount(count - 1);
