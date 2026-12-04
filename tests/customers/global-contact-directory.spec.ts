@@ -1,4 +1,11 @@
 import {
+  seedCustomer,
+  seedBuilding,
+  seedApartment,
+  buildStandaloneProjectInput,
+} from "../../src/api/seed-data.ts";
+
+import {
   buildProjectRoute,
   buildCustomerRoute,
   buildApartmentRoute,
@@ -12,12 +19,6 @@ import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { seedRoleContact } from "../../src/api/project-contact-roles.api.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { setLegacyContactOwner } from "../../src/environment/customer-own-details-fixtures.ts";
-import {
-  seedCustomer,
-  seedBuilding,
-  seedApartment,
-  buildStandaloneProjectInput,
-} from "../../src/api/seed-data.ts";
 
 test("global contact manager creates, edits and finds a shared contact with working usage links", async ({
   api,
@@ -71,7 +72,7 @@ test("global contact manager creates, edits and finds a shared contact with work
   expect(shortContact.ok()).toBe(true);
   const shortProject = await api.createProject({
     ...(await buildStandaloneProjectInput(api, customer)),
-    name: "גל",
+    name: identifier,
   });
   const shortLink = await api.send("POST", `/project/${shortProject.id}/contacts`, {
     contactId: (await shortContact.json()).id,
