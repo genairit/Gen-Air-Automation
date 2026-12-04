@@ -11,8 +11,13 @@ import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { seedRoleContact } from "../../src/api/project-contact-roles.api.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
-import { seedCustomer, seedBuilding, seedApartment } from "../../src/api/seed-data.ts";
 import { setLegacyContactOwner } from "../../src/environment/customer-own-details-fixtures.ts";
+import {
+  seedCustomer,
+  seedBuilding,
+  seedApartment,
+  buildStandaloneProjectInput,
+} from "../../src/api/seed-data.ts";
 
 test("global contact manager creates, edits and finds a shared contact with working usage links", async ({
   api,
@@ -61,26 +66,63 @@ test("global contact manager creates, edits and finds a shared contact with work
       ).ok(),
     ).toBe(true);
   }
+  const shortName = `קשר קצר ${identifier}`;
+  const shortContact = await api.send("POST", "/contact-directory", { name: shortName, role });
+  expect(shortContact.ok()).toBe(true);
+  const shortProject = await api.createProject({
+    ...(await buildStandaloneProjectInput(api, customer)),
+    name: "גל",
+  });
+  const shortLink = await api.send("POST", `/project/${shortProject.id}/contacts`, {
+    contactId: (await shortContact.json()).id,
+    role,
+  });
+  expect(shortLink.ok()).toBe(true);
   await page.reload();
   for (const term of [editedName, email, role]) {
     await search.fill(term);
     await expect(page.getByText(editedName, { exact: true })).toBeVisible();
   }
   const row = page.getByRole("row").filter({ hasText: editedName });
-  await expect(row.getByRole("link", { name: customer.name, exact: true })).toHaveAttribute(
+  const shortRow = page.getByRole("row").filter({ hasText: shortName });
+  await expect(shortRow.getByRole("link", { name: shortProject.name })).toHaveAttribute(
     "href",
-    buildCustomerRoute(customer.id),
+    buildProjectRoute(shortProject.id),
   );
-  await expect(row.getByRole("link", { name: building.name, exact: true })).toHaveAttribute(
-    "href",
-    buildProjectRoute(building.id),
-  );
+  const shortHeight = await shortRow.evaluate(el => el.getBoundingClientRect().height);
+  expect(await row.evaluate(el => el.getBoundingClientRect().height)).toBeCloseTo(shortHeight, 0);
   await expect(page.getByRole("button", { name: `מחיקת ${editedName}`, exact: true })).toHaveCount(
     0,
   );
   const inUse = await api.send("DELETE", `/contact-directory/${id}`);
   expect(inUse.status()).toBe(409);
-  const apartmentLink = row.getByRole("link", { name: apartment.name, exact: true });
+  const summary = row.getByRole("button", { name: new RegExp(customer.name) });
+  await expect(summary).toHaveCSS("text-overflow", "ellipsis");
+  await expect(summary).toHaveCSS("white-space", "nowrap");
+  expect(await summary.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  const tooltip = page.getByRole("tooltip");
+  await summary.hover();
+  for (const item of [customer, building, apartment])
+    await expect(tooltip).toContainText(item.name);
+  await search.hover();
+  await expect(tooltip).toBeHidden();
+  await summary.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(summary).toBeFocused();
+  await expect(tooltip).toContainText(apartment.name);
+  await summary.click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  await expect(menu.getByRole("menuitem", { name: customer.name, exact: true })).toHaveAttribute(
+    "href",
+    buildCustomerRoute(customer.id),
+  );
+  await expect(menu.getByRole("menuitem", { name: building.name, exact: true })).toHaveAttribute(
+    "href",
+    buildProjectRoute(building.id),
+  );
+  const apartmentLink = menu.getByRole("menuitem", { name: apartment.name, exact: true });
   const apartmentPath = buildApartmentRoute(building.id, apartment.id);
   await expect(apartmentLink).toHaveAttribute("href", apartmentPath);
   await apartmentLink.click();
