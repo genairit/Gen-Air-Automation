@@ -27,7 +27,6 @@ import type { Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
-import { quotationPage } from "../../src/api/quotation.api.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
@@ -42,6 +41,7 @@ import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts
 import { readImportWorkbook } from "../../src/utilities/apartment-import.utility.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
 import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
+import { quotationPage, quotationWrite, saveQuotation } from "../../src/api/quotation.api.ts";
 import { DRIVE_MANAGEMENT_COPY as COPY } from "../../src/constants/drive-management.constant.ts";
 
 const GENERIC_ITEM_ID = "3040587e-87e8-59ba-af32-5dd19177ede9";
@@ -80,25 +80,17 @@ async function savedItem(
 async function measuredPlan(api: TGenAirApi, type: "building" | "commercial") {
   await ensureGenericCatalogueItem();
   const receiptId = randomUUID();
-  if (type === "building") {
-    return {
-      receiptId,
-      buffer: buildingPlanPdf(receiptId),
-      catalogueItemId: GENERIC_ITEM_ID,
-      description: "54,000 BTU",
-      quantity: 3,
-      price: 22463.4,
-      total: 67390.2,
-    };
-  }
+  const building = type === "building";
+  const quantity = building ? 3 : 2;
   return {
     receiptId,
-    buffer: commercialPlanPdf(receiptId, "priced"),
+    buffer: building ? buildingPlanPdf(receiptId) : commercialPlanPdf(receiptId, "priced"),
     catalogueItemId: (await savedItem(api, "MC-54000")).id,
     description: "יחידה פנימית",
-    quantity: 2,
+    quantity,
     price: 900,
-    total: 1800,
+    total: quantity * 900,
+    internalCost: 570 * quantity + 10,
   };
 }
 const architectJenny = (page: Page) => page.getByRole("dialog", { name: "ג׳ני", exact: true });
@@ -403,37 +395,50 @@ for (const [type, seed] of [
       catalogueItemId: expected.catalogueItemId,
       description: expect.stringContaining(expected.description),
     });
-    if (type === "building") expect(items[0].description).toContain("דירה 24");
-    else expect(items[0].sku).toBe("MC-54000");
+    expect(items[0].sku).toBe("MC-54000");
     expect(Number(items[0].quantity)).toBe(expected.quantity);
     expect(Number(items[0].quotedPrice)).toBe(expected.price);
     expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(expected.total);
-    if (type === "commercial") {
-      const workbookPath = `${statusPath}/commercial-costing`;
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        architectJenny(page)
-          .getByRole("button", { name: "הורדת גיליון תמחור פנימי", exact: true })
-          .click(),
-      ]);
-      expect(download.suggestedFilename()).toBe("commercial-costing.xlsx");
-      const workbook = await readImportWorkbook(await readFile(await download.path()));
-      const sheet = workbook.worksheets[1];
-      expect(sheet.views[0].rightToLeft).toBe(true);
-      expect(sheet.getCell("K2").value).toBe("supplier-02");
-      expect(sheet.getCell("L2").value).toBe(sourceId);
-      expect(sheet.getCell("M2").value).toBe(2);
-      expect(sheet.getCell("R2").value).toMatchObject({ formula: "ROUND(E2*P2,2)", result: 1800 });
-      expect(sheet.getCell("Q4").value).toMatchObject({ result: 1150 });
-      await withRolePermissions(
-        USER_ROLES.SECRETARY,
-        [PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ],
-        async () => {
-          const viewer = await apiAs(TEST_USERS[USER_ROLES.SECRETARY]);
-          expect((await viewer.send(HTTP_METHODS.GET, workbookPath)).status()).toBe(403);
-        },
-      );
-    }
+    const workbookPath = `${statusPath}/commercial-costing`;
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      architectJenny(page)
+        .getByRole("button", { name: "הורדת גיליון תמחור פנימי", exact: true })
+        .click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("commercial-costing.xlsx");
+    const workbook = await readImportWorkbook(await readFile(await download.path()));
+    const sheet = workbook.worksheets[1];
+    expect(sheet.views[0].rightToLeft).toBe(true);
+    expect(sheet.getCell("G2").value).toBe(type === "building" ? "B-02" : "M-04");
+    expect(sheet.getCell("H2").value).toBe("2");
+    expect(sheet.getCell("K2").value).toBe("supplier-02");
+    expect(sheet.getCell("L2").value).toBe(sourceId);
+    expect(sheet.getCell("M2").value).toBe(2);
+    expect(sheet.getCell("R2").value).toMatchObject({
+      formula: "ROUND(E2*P2,2)",
+      result: expected.total,
+    });
+    expect(sheet.getCell("Q4").value).toMatchObject({ result: expected.internalCost });
+    expect(sheet.getCell("R6").value).toMatchObject({ result: expected.total * 0.18 });
+    expect(sheet.getCell("R7").value).toMatchObject({
+      result: expected.total + expected.total * 0.18,
+    });
+    expect(sheet.getCell("A9").value).toBe("VRF");
+    expect(sheet.getCell("R9").value).toMatchObject({ result: expected.total });
+    const quantities = workbook.getWorksheet("כמויות מהתוכניות");
+    expect(quantities?.getCell("G2").value).toBe(expected.quantity);
+    expect(quantities?.getCell("J2").value).toBe(
+      type === "building" ? "בניין A, דירה 24" : "חדר 1",
+    );
+    await withRolePermissions(
+      USER_ROLES.SECRETARY,
+      [PERMISSIONS.PROJECTS_READ, PERMISSIONS.QUOTATIONS_READ],
+      async () => {
+        const viewer = await apiAs(TEST_USERS[USER_ROLES.SECRETARY]);
+        expect((await viewer.send(HTTP_METHODS.GET, workbookPath)).status()).toBe(403);
+      },
+    );
     const duplicate = await api.send(
       HTTP_METHODS.POST,
       `/project-drive/${project.id}/architect-draft/retry`,
@@ -467,48 +472,109 @@ for (const [type, seed] of [
   });
 }
 
-for (const [scenario, question] of [
-  ["missing-price", "חסר מחיר"],
-  ["missing-sheet", "M-07"],
-  ["low-margin", "נמוך מהיעד"],
-] as const) {
-  test(`commercial ${scenario} stays unresolved in Jenny and never contributes a charge`, async ({
-    api,
-    page,
-  }) => {
-    const project = await seedStandaloneProject(api, await seedCustomer(api));
-    await provisionDrive(api, project.id);
-    const folder = readRecordRows(
-      await readResponseRecord(await readDriveContents(api, project.id)),
-      "folders",
-    ).find(f => f.name === "מהאדריכל");
-    if (typeof folder?.id !== "string") throw new Error("Architect folder missing");
-
-    await page.goto(buildProjectRoute(project.id));
-    await selectUploadFolder(page, "מהאדריכל");
-    await createProjectPage(page).uploadInput.setInputFiles({
-      name: "floor.pdf",
-      mimeType: "application/pdf",
-      buffer: commercialPlanPdf(randomUUID(), scenario),
+test("a revised building plan preserves the estimator's edited primary and creates no alternative drafts", async ({
+  api,
+  request,
+}) => {
+  const building = await seedBuilding(api, await seedCustomer(api));
+  await provisionDrive(api, building.id);
+  const contents = await readResponseRecord(await readDriveContents(api, building.id));
+  const folder = readRecordRows(contents, "folders").find(entry => entry.name === "מהאדריכל");
+  if (typeof folder?.id !== "string") throw new Error("Missing architect folder");
+  const url = new URL(`/project-drive/${building.id}/files`, URLS.BACKEND);
+  url.searchParams.set("folderId", folder.id);
+  const upload = async (buffer: Buffer) => {
+    const response = await request.post(url.href, {
+      headers: { Authorization: `Bearer ${api.session.accessToken}` },
+      multipart: { files: { name: "architect.pdf", mimeType: "application/pdf", buffer } },
     });
-    const panel = architectJenny(page);
-    await expect(panel).toBeVisible();
-    await expect(panel.getByRole("status")).toHaveText("חסר מידע בחומר האדריכל", {
-      timeout: 35000,
-    });
-    await expect(panel.getByRole("listitem").filter({ hasText: question }).first()).toBeVisible();
-    await expect(panel.getByRole("button", { name: "קריאה מחדש", exact: true })).toBeEnabled();
-    const { items } = await listQuotations(api, project.id);
-    expect(items).toHaveLength(1);
-    const quote = await readResponseRecord(
-      await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
-    );
-    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
-    const lines = readRecordRows(quote, "sections").flatMap(section =>
-      readRecordRows(section, "items"),
-    );
-    expect(lines).toHaveLength(0);
+    expect(response.status()).toBe(HTTP_STATUS.CREATED);
+  };
+  const analysis = () =>
+    api
+      .send(HTTP_METHODS.GET, `/quotation/project/${building.id}/architect-analysis`)
+      .then(readResponseRecord);
+  await upload(plan.buffer);
+  await expect
+    .poll(async () => (await analysis()).state, { timeout: 35000 })
+    .toBe("needs_information");
+  const {
+    items: [draft],
+  } = await listQuotations(api, building.id);
+  const edited = await saveQuotation(api, draft.id, {
+    ...quotationWrite(draft),
+    internalNotes: "הערות התמחור נשמרו על ידי המהנדס",
   });
+  await upload(buildingPlanPdf(randomUUID(), "alternatives"));
+  await expect.poll(async () => (await analysis()).state, { timeout: 35000 }).toBe("edited");
+  expect((await analysis()).quotationId).toBe(edited.id);
+  expect((await listQuotations(api, building.id)).items).toEqual([
+    expect.objectContaining({
+      id: edited.id,
+      version: edited.version,
+      internalNotes: edited.internalNotes,
+      sections: edited.sections,
+    }),
+  ]);
+});
+
+for (const [type, seed, pdf] of [
+  ["commercial", seedStandaloneProject, commercialPlanPdf],
+  ["building", seedBuilding, buildingPlanPdf],
+] as const) {
+  for (const [scenario, question] of [
+    ["missing-price", "חסר מחיר"],
+    ["missing-sheet", "M-07"],
+    ["low-margin", "נמוך מהיעד"],
+  ] as const) {
+    test(`${type} ${scenario} stays unresolved in Jenny and never contributes a charge`, async ({
+      api,
+      page,
+    }) => {
+      const project = await seed(api, await seedCustomer(api));
+      await provisionDrive(api, project.id);
+      const folder = readRecordRows(
+        await readResponseRecord(await readDriveContents(api, project.id)),
+        "folders",
+      ).find(f => f.name === "מהאדריכל");
+      if (typeof folder?.id !== "string") throw new Error("Architect folder missing");
+
+      await page.goto(buildProjectRoute(project.id));
+      await selectUploadFolder(page, "מהאדריכל");
+      await createProjectPage(page).uploadInput.setInputFiles({
+        name: "floor.pdf",
+        mimeType: "application/pdf",
+        buffer: pdf(randomUUID(), scenario),
+      });
+      const panel = architectJenny(page);
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("status")).toHaveText("חסר מידע בחומר האדריכל", {
+        timeout: 35000,
+      });
+      await expect(panel.getByRole("listitem").filter({ hasText: question }).first()).toBeVisible();
+      await expect(panel.getByRole("button", { name: "קריאה מחדש", exact: true })).toBeEnabled();
+      const { items } = await listQuotations(api, project.id);
+      expect(items).toHaveLength(1);
+      const quote = await readResponseRecord(
+        await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
+      );
+      expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
+      const lines = readRecordRows(quote, "sections").flatMap(section =>
+        readRecordRows(section, "items"),
+      );
+      expect(lines).toHaveLength(0);
+      if (scenario === "missing-price") {
+        const response = await api.send(
+          HTTP_METHODS.GET,
+          `/quotation/project/${project.id}/architect-analysis/commercial-costing`,
+        );
+        expect(response.ok()).toBe(true);
+        const workbook = await readImportWorkbook(await response.body());
+        const measured = workbook.getWorksheet("כמויות מהתוכניות");
+        expect(measured?.getCell("G2").value).toBe(type === "building" ? 3 : 2);
+      }
+    });
+  }
 }
 
 test("direct Drive plans generate distinct alternative drafts and respect the estimator's sheet register", async ({
@@ -622,7 +688,6 @@ test("edited saved catalogue rates determine new building and commercial drafts"
   request,
 }) => {
   test.setTimeout(120000);
-  const ac = await savedItem(api, "MC-54000");
   const installation = await savedItem(api, "IN-MC");
   const setRate = async (id: string, price: string) => {
     const response = await api.send(HTTP_METHODS.PATCH, `/catalogue-item/${id}`, { price });
@@ -651,7 +716,7 @@ test("edited saved catalogue rates determine new building and commercial drafts"
             mimeType: "application/pdf",
             buffer:
               type === "building"
-                ? buildingPlanPdf(randomUUID())
+                ? buildingPlanPdf(randomUUID(), "saved-rate")
                 : commercialPlanPdf(randomUUID(), "saved-rate"),
           },
         },
@@ -667,18 +732,20 @@ test("edited saved catalogue rates determine new building and commercial drafts"
       await api.send(HTTP_METHODS.GET, `/quotation/${(await status()).quotationId}`),
     );
   };
-  expect(Number(ac.price)).toBe(7358.4);
   expect(Number(installation.price)).toBe(7500);
   try {
-    await setRate(ac.id, "7458.40");
     await setRate(installation.id, "7517");
     const [building, commercial] = await Promise.all([quoted("building"), quoted("commercial")]);
-    expect(Number((building.totals as { subtotal: string }).subtotal)).toBe(67741.2);
-    const commercialLine = readRecordRows(readRecordRows(commercial, "sections")[0], "items")[0];
-    expect(commercialLine).toMatchObject({ catalogueItemId: installation.id, sku: "IN-MC" });
-    expect(Number(commercialLine.quotedPrice)).toBe(7517);
-    expect(Number((commercial.totals as { subtotal: string }).subtotal)).toBe(15034);
+    for (const [quote, quantity] of [
+      [building, 3],
+      [commercial, 2],
+    ] as const) {
+      const line = readRecordRows(readRecordRows(quote, "sections")[0], "items")[0];
+      expect(line).toMatchObject({ catalogueItemId: installation.id, sku: "IN-MC" });
+      expect(Number(line.quotedPrice)).toBe(7517);
+      expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(quantity * 7517);
+    }
   } finally {
-    await Promise.all([setRate(ac.id, ac.price), setRate(installation.id, installation.price)]);
+    await setRate(installation.id, installation.price);
   }
 });
