@@ -27,7 +27,6 @@ import type { Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import type { TGenAirApi } from "../../src/api/gen-air-api.ts";
-import { quotationPage } from "../../src/api/quotation.api.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
@@ -42,6 +41,7 @@ import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts
 import { readImportWorkbook } from "../../src/utilities/apartment-import.utility.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
 import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
+import { quotationPage, quotationWrite, saveQuotation } from "../../src/api/quotation.api.ts";
 import { DRIVE_MANAGEMENT_COPY as COPY } from "../../src/constants/drive-management.constant.ts";
 
 const GENERIC_ITEM_ID = "3040587e-87e8-59ba-af32-5dd19177ede9";
@@ -471,6 +471,52 @@ for (const [type, seed] of [
     await expect(page).toHaveURL(new RegExp(`/quotations/${quoteId}$`));
   });
 }
+
+test("a revised building plan preserves the estimator's edited primary and creates no alternative drafts", async ({
+  api,
+  request,
+}) => {
+  const building = await seedBuilding(api, await seedCustomer(api));
+  await provisionDrive(api, building.id);
+  const contents = await readResponseRecord(await readDriveContents(api, building.id));
+  const folder = readRecordRows(contents, "folders").find(entry => entry.name === "מהאדריכל");
+  if (typeof folder?.id !== "string") throw new Error("Missing architect folder");
+  const url = new URL(`/project-drive/${building.id}/files`, URLS.BACKEND);
+  url.searchParams.set("folderId", folder.id);
+  const upload = async (buffer: Buffer) => {
+    const response = await request.post(url.href, {
+      headers: { Authorization: `Bearer ${api.session.accessToken}` },
+      multipart: { files: { name: "architect.pdf", mimeType: "application/pdf", buffer } },
+    });
+    expect(response.status()).toBe(HTTP_STATUS.CREATED);
+  };
+  const analysis = () =>
+    api
+      .send(HTTP_METHODS.GET, `/quotation/project/${building.id}/architect-analysis`)
+      .then(readResponseRecord);
+  await upload(plan.buffer);
+  await expect
+    .poll(async () => (await analysis()).state, { timeout: 35000 })
+    .toBe("needs_information");
+  const {
+    items: [draft],
+  } = await listQuotations(api, building.id);
+  const edited = await saveQuotation(api, draft.id, {
+    ...quotationWrite(draft),
+    internalNotes: "הערות התמחור נשמרו על ידי המהנדס",
+  });
+  await upload(buildingPlanPdf(randomUUID(), "alternatives"));
+  await expect.poll(async () => (await analysis()).state, { timeout: 35000 }).toBe("edited");
+  expect((await analysis()).quotationId).toBe(edited.id);
+  expect((await listQuotations(api, building.id)).items).toEqual([
+    expect.objectContaining({
+      id: edited.id,
+      version: edited.version,
+      internalNotes: edited.internalNotes,
+      sections: edited.sections,
+    }),
+  ]);
+});
 
 for (const [type, seed, pdf] of [
   ["commercial", seedStandaloneProject, commercialPlanPdf],
