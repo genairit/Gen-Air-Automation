@@ -33,6 +33,8 @@ const projectBills = (id: string): string => `/projects/${id}?tab=estimates`;
 const legacyCreate = (id: string): string => `${ESTIMATES}?createForProject=${id}`;
 const billPanel = (page: Page): Locator =>
   page.getByRole("tabpanel", { name: ESTIMATE_TAB, exact: true });
+const billList = (panel: Locator): Locator =>
+  panel.getByRole("region", { name: ESTIMATE_TAB, exact: true });
 const PLANS_PROMPT = "אילו תוכניות נצרף לכתב הכמויות?";
 const MOBILE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -201,7 +203,10 @@ test("One click opens one project draft from the overview with an editable docum
   await page.goto(`/projects/${project.id}`);
   await page.getByRole("tab", { name: ESTIMATE_TAB, exact: true }).click();
   await expect(estimateList.getByText(EMPTY_BILLS, { exact: true })).toBeVisible();
-  await expect(estimateList.getByRole("heading")).toHaveCount(0);
+  await expect(
+    estimateList.getByRole("heading", { name: ESTIMATE_TAB, exact: true }),
+  ).toBeVisible();
+  await expect(billList(estimateList).getByRole("heading")).toHaveCount(0);
   await expect(estimateList.getByText(existingName, { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "סקירה", exact: true }).click();
   await expect(
@@ -273,18 +278,25 @@ test("One click opens one project draft from the overview with an editable docum
     "aria-selected",
     "true",
   );
+  const nextPage = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith(ESTIMATES) &&
+      url.searchParams.get("projectId") === project.id &&
+      url.searchParams.has("batchCursor")
+    );
+  });
   await page.getByRole("tab", { name: ESTIMATE_TAB, exact: true }).click();
   const openEstimate = draftRow(estimateList, name);
   await expect(estimateList).toHaveCount(1);
+  expect((await nextPage).status()).toBe(HTTP_STATUS.OK);
   await expect(draftRow(estimateList, additionalName)).toBeVisible();
-  await expect(openEstimate).toHaveCount(0);
-  await estimateList.getByRole("button", { name: "טענו עוד" }).click();
   await expect(estimateList.getByText("טיוטה", { exact: true })).toHaveCount(2);
   await expect(openEstimate).toBeVisible();
   await expect(estimateList.getByText(name, { exact: true })).toBeVisible();
   await expect(draftRow(estimateList, existingName)).toHaveCount(0);
   await expect(start).toBeVisible();
-  await expect(estimateList.getByRole("heading")).toHaveCount(0);
+  await expect(billList(estimateList).getByRole("heading")).toHaveCount(0);
   await testInfo.attach("manual-estimate-list-card", {
     body: await page.screenshot(),
     contentType: "image/png",
