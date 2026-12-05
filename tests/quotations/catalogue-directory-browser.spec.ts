@@ -10,7 +10,7 @@ import { createCatalogueFixture } from "../../src/environment/quotation-fixtures
 
 const CATALOGUE = "/catalogue";
 const API = "/catalogue-item";
-const TITLE = "פריטי קטלוג";
+const TITLE = "כרטיס פריט";
 const CREATE = "פריט קטלוג חדש";
 const EDIT = "עריכת פריט קטלוג";
 const PREVIEW = "כרטיס פריט";
@@ -40,7 +40,7 @@ test("catalogue manager creates, edits and archives an item from the Hebrew desk
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(CATALOGUE);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(title(page, TITLE)).toHaveCSS("font-weight", "800");
+  await expect(title(page, TITLE)).toHaveCSS("font-weight", "700");
   await button(page, CREATE).click();
   await expect(title(page, CREATE)).toBeVisible();
   await expect(editor(page)).toBeVisible();
@@ -75,9 +75,11 @@ test("catalogue manager creates, edits and archives an item from the Hebrew desk
   await field(page, PRICE).fill("0");
   await button(page, "שמירת שינויים").click();
   await expect(page.getByText("השינויים נשמרו", { exact: true })).toBeVisible();
+  const pricedOnly = page.getByRole("checkbox", { name: "רק עם מחיר" });
+  await expect(pricedOnly).toBeChecked();
+  await pricedOnly.uncheck();
   const editedRow = row(page, sku, edited);
   await expect(editedRow.getByText("₪0.00", { exact: true })).toBeVisible();
-  const pricedOnly = page.getByRole("checkbox", { name: "רק פריטים עם מחיר" });
   await pricedOnly.check();
   await expect(editedRow).toHaveCount(0);
   await expect(page.getByText("לא נמצאו פריטים שתואמים לחיפוש")).toBeVisible();
@@ -145,7 +147,7 @@ test("catalogue reader can search and inspect mobile details without write actio
   const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL(CATALOGUE, URLS.FRONTEND).href);
-  await expect(title(page, TITLE)).toHaveCSS("font-size", "28px");
+  await expect(title(page, TITLE)).toHaveCSS("font-size", "20px");
   await expect(button(page, CREATE)).toHaveCount(0);
   await search(page).fill(item.description);
   const target = row(page, item.sku, item.description);

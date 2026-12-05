@@ -225,7 +225,7 @@ test("one-click PDF download uses saved data and never uploads even for a linked
   const linkedResult = await linkedResponse;
   const linkedBytes = await linkedResult.body();
   const linkedDownload = await linkedDownloaded;
-  const linkedFilename = `הזמנה - ${quote.number} - ${customer.name} - ${project.name} - ${QUOTATION.BRAND} + ${QUOTATION.OTHER_BRAND}.pdf`;
+  const linkedFilename = `הצעת מחיר - ${quote.number} - ${customer.name} - ${project.name} - ${QUOTATION.BRAND} + ${QUOTATION.OTHER_BRAND}.pdf`;
   expect(linkedResult.headers()["content-disposition"]).toContain(
     encodeURIComponent(linkedFilename),
   );
@@ -234,7 +234,7 @@ test("one-click PDF download uses saved data and never uploads even for a linked
   await expect(page.getByTitle("תצוגה מקדימה של PDF")).toHaveCount(0);
   await writeFile(testInfo.outputPath("quotation-linked.pdf"), linkedBytes);
   const linkedText = await pdfText(linkedBytes);
-  expect(linkedText).toContain("הזמנה");
+  expect(linkedText).toContain("הצעת מחיר");
   expect(linkedText).toContain(project.name.split(" ").slice(0, -1).join(" "));
   expect(linkedText).toContain(project.name.split(" ").at(-1));
   expect(await uploads()).toEqual(before);

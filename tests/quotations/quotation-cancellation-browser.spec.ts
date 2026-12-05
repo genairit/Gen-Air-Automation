@@ -12,12 +12,12 @@ import { quotationDocument, quotationWrite, saveQuotation } from "../../src/api/
 const ACTIONS = { CANCEL: "cancel", RESTORE: "restore" } as const;
 
 const COPY = {
-  ORDER: "הזמנה",
+  APPROVED: QUOTATION.STATUS_COPY.APPROVED,
   CANCELLED: "מבוטלת",
-  CANCEL_ORDER: "ביטול הזמנה",
-  CONFIRM_CANCEL_ORDER: "בטל הזמנה",
-  RESTORE_ORDER: "שחזור הזמנה",
-  CONFIRM_RESTORE_ORDER: "שחזר הזמנה",
+  CANCEL_APPROVED: "ביטול הצעה",
+  CONFIRM_CANCEL_APPROVED: "בטל הצעה",
+  RESTORE_APPROVED: "שחזור הצעה",
+  CONFIRM_RESTORE_APPROVED: "שחזר הצעה",
   REASON: "סיבת ביטול",
   HISTORY: "היסטוריית המסמך",
   RELOAD: "טען גרסה עדכנית",
@@ -34,30 +34,30 @@ const actionResponse = (
       response.url().endsWith(`/quotation/${id}/${action}`),
   );
 
-test("approved quotation is an order, cancellation remains visible on the project and locked, and admin restore retains history", async ({
+test("An approved proposal stays locked through cancellation and an admin can restore its history", async ({
   page,
   api,
   openPageAs,
 }): Promise<void> => {
   const { quotation } = await seedQuotationForDeletion(api, QUOTATION.STATUS.APPROVED);
   const quote = createQuotationPage(page);
-  const reason = "Customer withdrew the order";
+  const reason = "Customer withdrew from the proposal";
   await quote.goto(quotation.id);
-  await expect(quote.button(COPY.CANCEL_ORDER)).toBeEnabled();
-  await expect(page.getByText(COPY.ORDER, { exact: true }).first()).toBeVisible();
-  await quote.button(COPY.CANCEL_ORDER).click();
-  const cancelDialog = page.getByRole("dialog", { name: COPY.CANCEL_ORDER });
+  await expect(quote.button(COPY.CANCEL_APPROVED)).toBeEnabled();
+  await expect(page.getByText(COPY.APPROVED, { exact: true }).first()).toBeVisible();
+  await quote.button(COPY.CANCEL_APPROVED).click();
+  const cancelDialog = page.getByRole("dialog", { name: COPY.CANCEL_APPROVED });
   await expect(cancelDialog).toBeVisible();
   await expect(
-    cancelDialog.getByRole("button", { name: COPY.CONFIRM_CANCEL_ORDER }),
+    cancelDialog.getByRole("button", { name: COPY.CONFIRM_CANCEL_APPROVED }),
   ).toBeDisabled();
   await cancelDialog.getByRole("textbox", { name: COPY.REASON }).fill(reason);
   const cancellation = actionResponse(page, quotation.id, ACTIONS.CANCEL);
-  await cancelDialog.getByRole("button", { name: COPY.CONFIRM_CANCEL_ORDER }).click();
+  await cancelDialog.getByRole("button", { name: COPY.CONFIRM_CANCEL_APPROVED }).click();
   expect((await cancellation).status()).toBe(201);
   await expect(cancelDialog).toHaveCount(0);
-  await expect(quote.button(COPY.RESTORE_ORDER)).toBeEnabled();
-  await expect(quote.button(COPY.CANCEL_ORDER)).toHaveCount(0);
+  await expect(quote.button(COPY.RESTORE_APPROVED)).toBeEnabled();
+  await expect(quote.button(COPY.CANCEL_APPROVED)).toHaveCount(0);
   await expect(quote.button("החזרה לעריכה")).toHaveCount(0);
   await createQuotationPage(page).showDetails();
   await page.getByText("פרטים נוספים", { exact: true }).click();
@@ -83,18 +83,20 @@ test("approved quotation is an order, cancellation remains visible on the projec
     async (): Promise<void> => {
       const engineerPage = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
       await engineerPage.goto(`/quotations/${quotation.id}`);
-      await expect(engineerPage.getByRole("button", { name: COPY.RESTORE_ORDER })).toHaveCount(0);
+      await expect(engineerPage.getByRole("button", { name: COPY.RESTORE_APPROVED })).toHaveCount(
+        0,
+      );
     },
   );
   await quote.goto(quotation.id);
-  await quote.button(COPY.RESTORE_ORDER).click();
-  const restoreDialog = page.getByRole("dialog", { name: COPY.RESTORE_ORDER });
+  await quote.button(COPY.RESTORE_APPROVED).click();
+  const restoreDialog = page.getByRole("dialog", { name: COPY.RESTORE_APPROVED });
   await expect(restoreDialog).toBeVisible();
   const restoration = actionResponse(page, quotation.id, ACTIONS.RESTORE);
-  await restoreDialog.getByRole("button", { name: COPY.CONFIRM_RESTORE_ORDER }).click();
+  await restoreDialog.getByRole("button", { name: COPY.CONFIRM_RESTORE_APPROVED }).click();
   expect((await restoration).status()).toBe(201);
   await expect(restoreDialog).toHaveCount(0);
-  await expect(quote.button(COPY.CANCEL_ORDER)).toBeEnabled();
+  await expect(quote.button(COPY.CANCEL_APPROVED)).toBeEnabled();
   const restored = await quotationDocument(
     await api.send(HTTP_METHODS.GET, `/quotation/${quotation.id}`),
   );

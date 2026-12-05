@@ -14,6 +14,8 @@ import {
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
+import { PROJECT_TYPE_NAMES } from "../constants/domain.constant.ts";
+import { createTestDatabaseClient } from "./test-database-client.ts";
 import { buildNodePreloadOptions } from "../utilities/node-preload.utility.ts";
 
 const BACKEND_ENTRY = join(APP_DIRECTORIES.BACKEND, "dist", "main.js");
@@ -85,9 +87,23 @@ export const buildBackend = () => {
 export const startBackend = async () => {
   await mkdir(RUNTIME_DIRECTORY, { recursive: true });
 
+  const database = createTestDatabaseClient();
+  await database.connect();
+  let commercialTypeId: string;
+  try {
+    const result = await database.query<{ id: string }>(
+      "SELECT id FROM project_types WHERE name=$1",
+      [PROJECT_TYPE_NAMES.COMMERCIAL],
+    );
+    if (result.rows.length !== 1)
+      throw new Error("Commercial project type missing from test database");
+    commercialTypeId = result.rows[0].id;
+  } finally {
+    await database.end();
+  }
   return spawn(process.execPath, [BACKEND_ENTRY], {
     stdio: "inherit",
     cwd: RUNTIME_DIRECTORY,
-    env: buildBackendEnvironment(),
+    env: { ...buildBackendEnvironment(), COMMERCIAL_PROJECT_TYPE_ID: commercialTypeId },
   });
 };

@@ -12,21 +12,28 @@ import {
   PUBLICATION_WITHDRAWAL,
 } from "../../src/constants/quotation-publication.constant.ts";
 
-import { randomUUID, createHash } from "node:crypto";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { simpleParser } from "mailparser";
+import { readFile, readdir } from "node:fs/promises";
 import { seedUser } from "../../src/api/seed-data.ts";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { test, expect } from "../../src/fixtures/api.fixture.ts";
-import { URLS } from "../../src/constants/environment.constant.ts";
 import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
+import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
+import { buildProjectRoute } from "../../src/utilities/route.utility.ts";
 import { readPublication } from "../../src/api/quotation-publication.api.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { seedQuotationDesign } from "../../src/api/quotation-design-fixture.ts";
+import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
+import { TASK_STATUSES, TASK_TYPES } from "../../src/constants/domain.constant.ts";
 import { legacyDriveTree } from "../../src/environment/existing-drive-fixtures.ts";
 import type { IQuotationDocument } from "../../src/interfaces/quotation.interface.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
+import { URLS, AUTOMATION_DIRECTORIES } from "../../src/constants/environment.constant.ts";
 import { makeLegacyProjectlessQuotation } from "../../src/environment/quotation-fixtures.ts";
 import type { PublicationStateType } from "../../src/constants/quotation-publication.constant.ts";
 import { quotationDocument, quotationWrite, saveQuotation } from "../../src/api/quotation.api.ts";
@@ -54,11 +61,26 @@ const text = async (bytes: Buffer): Promise<string> => {
   return pages.join(" ");
 };
 
-test("actual broker Worker publishes frozen review, retains proposal revision and replaces/moves the same ID with order bytes", async ({
+test("Worker preserves the approved proposal revision through customer delivery and acceptance", async ({
   api,
+  apiAs,
+  openPageAs,
 }): Promise<void> => {
   test.setTimeout(PUBLICATION_QA.TEST_MS);
   const fixture = await seedQuotationDesign(api);
+  const engineer = await apiAs(TEST_USERS[USER_ROLES.ENGINEER]);
+  const quotationTask = await api.createTask({
+    projectId: fixture.project.id,
+    assigneeId: engineer.session.user.id,
+    taskType: TASK_TYPES.QUOTATION,
+    title: "מעקב אחר הצעת המחיר המאושרת",
+    description: "תיק הנדסי",
+  });
+  const readQueue = async (status: string) => {
+    const response = await engineer.send(HTTP_METHODS.GET, `/task/my-tasks?status=${status}`);
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
   expect(
     (await api.send(HTTP_METHODS.POST, `/project-drive/${fixture.project.id}/provision`)).ok(),
   ).toBe(true);
@@ -70,6 +92,10 @@ test("actual broker Worker publishes frozen review, retains proposal revision an
   const database = createTestDatabaseClient();
   await database.connect();
   try {
+    await database.query(
+      "INSERT INTO task_quotation_links (task_id, quotation_id, is_primary) VALUES ($1, $2, true)",
+      [quotationTask.id, fixture.quotation.id],
+    );
     await database.query("UPDATE customers SET name=$1 WHERE id=$2", [
       "AFTER CAPTURE CUSTOMER",
       fixture.customer.id,
@@ -81,6 +107,9 @@ test("actual broker Worker publishes frozen review, retains proposal revision an
   } finally {
     await database.end();
   }
+  expect(await readQueue(TASK_STATUSES.IN_REVIEW)).toMatchObject({
+    items: expect.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
+  });
 
   await expect
     .poll(
@@ -121,17 +150,17 @@ test("actual broker Worker publishes frozen review, retains proposal revision an
       warningKeys: review.warnings.map((warning): string => warning.key),
     }),
   );
-  const order = await transition(api, acknowledged, QUOTATION.STATUS.APPROVED);
+  const approved = await transition(api, acknowledged, QUOTATION.STATUS.APPROVED);
   await expect
     .poll(
       async (): Promise<string> => {
-        const current = await readPublication(api, order.id);
-        return `${current.state}:${current.documentKind}`;
+        const current = await readPublication(api, approved.id);
+        return `${current.state}:${current.documentKind}:${current.sourceVersion}`;
       },
       { timeout: PUBLICATION_QA.RENDER_MS },
     )
-    .toBe("published:order");
-  const published = await readPublication(api, order.id);
+    .toBe(`published:quotation:${approved.version}`);
+  const published = await readPublication(api, approved.id);
   expect(published.cycleId).toBe(proposal.cycleId);
   expect(published.fileUrl).toBe(proposal.fileUrl);
   const effects = (await publicationEffects()).filter(
@@ -151,16 +180,132 @@ test("actual broker Worker publishes frozen review, retains proposal revision an
   );
   expect(replacement).toBeTruthy();
   if (!replacement) {
-    throw new Error("Missing order media");
+    throw new Error("Missing approved quotation media");
   }
 
-  const orderBytes = await publicationBytes(replacement);
-  expect(await text(orderBytes)).toContain("הזמנה");
-  expect(createHash("sha256").update(orderBytes).digest("hex")).not.toBe(
-    createHash("sha256").update(proposalBytes).digest("hex"),
-  );
-  expect(effects.at(-1)?.parents).not.toEqual(original.parents);
+  const approvedBytes = await publicationBytes(replacement);
+  expect(await text(approvedBytes)).toContain("הצעת מחיר");
+  expect(replacement.parents).toEqual(original.parents);
   expect(await publicationBytes(original)).toEqual(proposalBytes);
+
+  const deliveryPath = `/quotation/${approved.id}/customer-deliveries`;
+  const acceptancePath = `/quotation/${approved.id}/customer-acceptance`;
+  const history = await api.send(HTTP_METHODS.GET, deliveryPath);
+  expect(history.ok()).toBe(true);
+  expect(await history.json()).toEqual([]);
+  const acceptedBeforeDelivery = await api.send(HTTP_METHODS.POST, acceptancePath, {
+    version: approved.version,
+  });
+  expect(acceptedBeforeDelivery.ok()).toBe(false);
+  const staleDelivery = await api.send(HTTP_METHODS.POST, deliveryPath, {
+    version: review.version,
+    recipient: "stale@example.com",
+  });
+  expect(staleDelivery.ok()).toBe(false);
+  const delivery = {
+    version: approved.version,
+    recipient: "engineering-customer@example.com",
+  };
+  const deliveries = await Promise.all(
+    Array.from({ length: 2 }, () => api.send(HTTP_METHODS.POST, deliveryPath, delivery)),
+  );
+  expect(deliveries.some(response => response.ok())).toBe(true);
+  const sent = await api.send(HTTP_METHODS.GET, deliveryPath);
+  expect(sent.ok()).toBe(true);
+  expect(await sent.json()).toHaveLength(1);
+  expect(await readQueue(TASK_STATUSES.WAITING_FOR_RESPONSE)).toMatchObject({
+    items: expect.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
+  });
+  const page = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
+  await page.goto(new URL(buildProjectRoute(fixture.project.id), URLS.FRONTEND).href);
+  const currentStage = page
+    .getByRole("list", { name: "שלבי התיק", exact: true })
+    .locator('[aria-current="step"]');
+  await expect(currentStage).toContainText("הצעה");
+  const accepted = await api.send(HTTP_METHODS.POST, acceptancePath, {
+    version: approved.version,
+  });
+  expect(accepted.ok()).toBe(true);
+  expect(await accepted.json()).toMatchObject([
+    { recipient: delivery.recipient, acceptedAt: expect.any(String) },
+  ]);
+  await page.reload();
+  await expect(currentStage).toContainText("הזמנה");
+  await openWorkspaceTab(page, "orders");
+  const orders = page.getByRole("tabpanel", { name: "הזמנות", exact: true });
+  await expect(orders.getByText(approved.number, { exact: true })).toBeVisible();
+  await openWorkspaceTab(page, "quotations");
+  const proposals = page.getByRole("tabpanel", { name: "הצעות מחיר", exact: true });
+  await expect(proposals.getByText("אין עדיין הצעות מחיר בתיק זה.", { exact: true })).toBeVisible();
+  expect(await readQueue(TASK_STATUSES.WAITING_FOR_RESPONSE)).toMatchObject({
+    items: expect.not.arrayContaining([expect.objectContaining({ id: quotationTask.id })]),
+  });
+  expect(await readPublication(api, approved.id)).toMatchObject({
+    documentKind: PUBLICATION_KIND.QUOTATION,
+    sourceVersion: approved.version,
+    fileUrl: published.fileUrl,
+  });
+});
+
+test("Customer SMTP delivery attaches the exact approved publication once across retries", async ({
+  api,
+}): Promise<void> => {
+  test.setTimeout(PUBLICATION_QA.TEST_MS);
+  const fixture = await seedQuotationDesign(api);
+  const provisioned = await api.send(
+    HTTP_METHODS.POST,
+    `/project-drive/${fixture.project.id}/provision`,
+  );
+  expect(provisioned.ok()).toBe(true);
+  const reviewed = await transition(api, fixture.quotation, QUOTATION.STATUS.REVIEW);
+  const acknowledged = await quotationDocument(
+    await api.send(HTTP_METHODS.POST, `/quotation/${reviewed.id}/warnings`, {
+      version: reviewed.version,
+      warningKeys: reviewed.warnings.map(warning => warning.key),
+    }),
+  );
+  const approved = await transition(api, acknowledged, QUOTATION.STATUS.APPROVED);
+  await expect
+    .poll(
+      async () => {
+        const publication = await readPublication(api, approved.id);
+        return publication.state === PUBLICATION_STATE.PUBLISHED ? publication.sourceVersion : null;
+      },
+      { timeout: PUBLICATION_QA.RENDER_MS },
+    )
+    .toBe(approved.version);
+  const priorMail = new Set(await readdir(AUTOMATION_DIRECTORIES.MAIL));
+  const recipient = "qa-architect@example.test";
+  const url = `/quotation/${approved.id}/customer-deliveries/send`;
+  const input = { version: approved.version, recipient };
+  const response = await api.send(HTTP_METHODS.POST, url, input);
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject([
+    { recipient, sourceVersion: approved.version, sentAt: expect.any(String), acceptedAt: null },
+  ]);
+  const retry = await api.send(HTTP_METHODS.POST, url, input);
+  expect(retry.ok()).toBe(true);
+  const sentMail = (await readdir(AUTOMATION_DIRECTORIES.MAIL)).filter(
+    name => name.endsWith(".eml") && !priorMail.has(name),
+  );
+  expect(sentMail).toHaveLength(1);
+  const filename = sentMail[0];
+  const message = await simpleParser(await readFile(join(AUTOMATION_DIRECTORIES.MAIL, filename)));
+  expect(message.messageId).toContain("customer-quotation-");
+  const addresses = message.to ? [message.to].flat().flatMap(header => header.value) : [];
+  expect(addresses).toMatchObject([{ address: recipient }]);
+  const attachment = message.attachments.find(part => part.contentType === "application/pdf");
+  const media = (await quotationPublicationEffects(approved.id))
+    .filter(effect =>
+      [PUBLICATION_EFFECT.CREATE, PUBLICATION_EFFECT.REPLACE].some(
+        action => effect.action === action,
+      ),
+    )
+    .filter(effect => effect.mimeType === "application/pdf")
+    .at(-1);
+  if (!media) throw new Error("Missing approved publication");
+  expect(attachment?.filename).toBe(media.name);
+  expect(attachment?.content).toEqual(await publicationBytes(media));
 });
 
 for (const withdrawal of Object.values(PUBLICATION_WITHDRAWAL)) {
@@ -322,11 +467,11 @@ test("review approval and return converge to correct content and archive evidenc
     .poll(
       async (): Promise<string> => {
         const current = await readPublication(api, order.id);
-        return `${current.state}:${current.documentKind}`;
+        return `${current.state}:${current.documentKind}:${current.sourceVersion}`;
       },
       { timeout: PUBLICATION_QA.RENDER_MS },
     )
-    .toBe("published:order");
+    .toBe(`published:quotation:${order.version}`);
   const effects = await quotationPublicationEffects(order.id);
   const created = effects.filter(
     (effect): boolean =>
@@ -340,11 +485,11 @@ test("review approval and return converge to correct content and archive evidenc
     )
     .at(-1);
   if (!finalMedia) {
-    throw new Error("Accepted order media is missing");
+    throw new Error("Approved quotation media is missing");
   }
 
   expect(finalMedia.id).toBe(created[0].id);
-  expect(await text(await publicationBytes(finalMedia))).toContain("הזמנה");
+  expect(await text(await publicationBytes(finalMedia))).toContain("הצעת מחיר");
   const second = await seedQuotationDesign(api);
   expect(
     (await api.send(HTTP_METHODS.POST, `/project-drive/${second.project.id}/provision`)).ok(),

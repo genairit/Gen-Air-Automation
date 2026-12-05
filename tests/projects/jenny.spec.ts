@@ -58,7 +58,7 @@ const provisionDrive = async (api: TGenAirApi, projectId: string): Promise<strin
   return body.driveFolderId;
 };
 
-test("Jenny stays off the project board and answers on project details with actual quotation totals in RTL", async ({
+test("Jenny opens only from the main board and answers with the selected project’s quotation totals in RTL", async ({
   page,
   api,
 }) => {
@@ -67,17 +67,18 @@ test("Jenny stays off the project board and answers on project details with actu
   const board = createBoardPage(page);
   const jenny = createJennyPage(page);
 
+  await page.goto(buildProjectRoute(project.id));
+  await expect(page.getByText(project.name, { exact: true }).first()).toBeVisible();
+  await expect(jenny.launcher).toHaveCount(0);
   await board.goto();
   await expect(board.searchBox).toBeVisible();
-  await expect(jenny.launcher).toHaveCount(0);
-  await board.findRow(project.name).click();
-  await expect(page).toHaveURL(buildProjectRoute(project.id));
-  await expect(jenny.launcher).toBeVisible();
+  await expect(jenny.launcher).toHaveCount(1);
   await expect(jenny.launcher).toHaveCSS("position", "fixed");
   const launcherBox = await jenny.launcher.boundingBox();
   expect(launcherBox?.x).toBeLessThan(50);
 
-  await jenny.launcher.click();
+  await jenny.openProject(project.name);
+  await expect(page).toHaveURL(/\/$/);
   await expect(jenny.dialog).toHaveAttribute("aria-modal", "false");
   await expect(jenny.dialog).toHaveCSS("direction", "rtl");
   await expect(jenny.greeting).toBeVisible();
@@ -97,7 +98,7 @@ test("Jenny stays off the project board and answers on project details with actu
   await expect(jenny.thread).toContainText(JENNY_QUESTION.SUMMARY);
 
   await page.reload();
-  await jenny.launcher.click();
+  await jenny.openProject(project.name);
   await expect(jenny.greeting).toBeVisible();
   await expect(jenny.thread).not.toContainText(JENNY_QUESTION.SUMMARY);
 });
@@ -119,8 +120,8 @@ test("Jenny lists and searches only the current project's Drive, citing the matc
   expect(archivedResponse.status()).toBe(HTTP_STATUS.NO_CONTENT);
   const jenny = createJennyPage(page);
 
-  await page.goto(buildProjectRoute(building.id));
-  await jenny.launcher.click();
+  await createBoardPage(page).goto();
+  await jenny.openProject(building.name);
   await jenny.ask(JENNY_QUESTION.DOCUMENTS);
   await expect(jenny.thread).toContainText(`מצאתי קבצים: `);
   await expect(jenny.thread).toContainText(`לפי ${PROJECT_PDF}, עמוד 2`);
@@ -156,14 +157,15 @@ test("Jenny lists and searches only the current project's Drive, citing the matc
   });
   expect(apartResponse).not.toMatchObject({ message: expect.stringContaining(PROJECT_PDF) });
 
+  await jenny.selectApartment(apartment.name);
+  await expect(jenny.thread).not.toContainText(JENNY_QUESTION.DOCUMENTS);
+  await jenny.ask(JENNY_QUESTION.DOCUMENTS);
+  await expect(jenny.thread).toContainText(`לפי ${APARTMENT_PDF}, עמוד 2`);
+  await expect(jenny.thread).not.toContainText(PROJECT_PDF);
+  await expect(jenny.thread).not.toContainText(ARCHIVED_PDF);
+
   const other = await seedStandaloneProject(api, await seedCustomer(api));
-  const board = createBoardPage(page);
-  await page.getByRole("link", { name: /חזרה לתיקים/ }).click();
-  await expect(board.searchBox).toBeVisible();
-  await expect(jenny.launcher).toHaveCount(0);
-  await board.findRow(other.name).click();
-  await expect(page).toHaveURL(buildProjectRoute(other.id));
-  await jenny.launcher.click();
+  await jenny.selectProject(other.name);
   await expect(jenny.greeting).toBeVisible();
   await expect(jenny.thread).not.toContainText(JENNY_QUESTION.DOCUMENTS);
 });
@@ -199,8 +201,8 @@ test("Jenny reads only the current project’s tasks and reports counts beyond t
   }
 
   const jenny = createJennyPage(page);
-  await page.goto(buildProjectRoute(project.id));
-  await jenny.launcher.click();
+  await createBoardPage(page).goto();
+  await jenny.openProject(project.name);
   await jenny.ask(JENNY_QUESTION.TASKS);
   await expect(jenny.thread).toContainText(
     `בתיק ${TASK_PAGE_LIMIT + 1} משימות, מתוכן 1 באיחור. מוצגות ${TASK_PAGE_LIMIT} משימות.`,
@@ -211,8 +213,8 @@ test("Jenny reads only the current project’s tasks and reports counts beyond t
   await expect(jenny.thread).toContainText(JENNY_REPLIES.MORE_TASKS);
   await expect(jenny.thread).not.toContainText(childTask.title);
 
-  await page.goto(buildProjectRoute(empty.id));
-  await jenny.launcher.click();
+  await page.reload();
+  await jenny.openProject(empty.name);
   await jenny.ask(JENNY_QUESTION.TASKS);
   await expect(jenny.thread).toContainText(JENNY_REPLIES.NO_TASKS);
 });
@@ -238,8 +240,12 @@ test("Jenny exposes only the current permissions and requires project read", asy
   await withRolePermissions(FINANCE, [PERMISSIONS.PROJECTS_READ], async () => {
     const restrictedPage = await openPageAs(TEST_USERS[FINANCE]);
     const jenny = createJennyPage(restrictedPage);
-    await restrictedPage.goto(buildProjectRoute(project.id));
-    await jenny.launcher.click();
+    await createBoardPage(restrictedPage).goto();
+    await jenny.openProject(project.name);
+    await expect(jenny.mode("estimate")).toHaveCount(0);
+    await expect(jenny.mode("purchase")).toHaveCount(0);
+    await jenny.ask("הכיני טיוטת רכש");
+    await expect(jenny.dialog.getByRole("alert")).toContainText("אין לך הרשאה");
     await jenny.ask(JENNY_QUESTION.PERMISSIONS);
     await expect(jenny.thread).toContainText(JENNY_REPLIES.LIMITED_ACCESS);
     await expect(jenny.thread).toContainText(project.name);
@@ -265,8 +271,8 @@ test("Jenny opens a full-screen mobile sheet and retries a transient Hebrew erro
     { times: 1 },
   );
 
-  await page.goto(buildProjectRoute(project.id));
-  await jenny.launcher.click();
+  await createBoardPage(page).goto();
+  await jenny.openProject(project.name);
   await expect(jenny.dialog).toHaveAttribute("aria-modal", "true");
   await expect(jenny.dialog).toHaveCSS("width", `${MOBILE_VIEWPORT.width}px`);
   await expect(jenny.dialog).toHaveCSS("height", `${MOBILE_VIEWPORT.height}px`);

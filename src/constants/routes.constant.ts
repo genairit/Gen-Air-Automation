@@ -1,5 +1,6 @@
 export const ROUTES = {
   BOARD: "/",
+  AIRFLOW: "/airflow",
   TASKS: "/tasks",
   LOGIN: "/login",
   COMPONENTS: "/components",

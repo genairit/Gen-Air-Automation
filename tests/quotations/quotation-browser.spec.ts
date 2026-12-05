@@ -58,7 +58,7 @@ test("project-linked creation, recipient, local payments and RTL desktop/mobile 
   await expect(page).toHaveURL(/\/quotations\/[0-9a-f-]{36}$/i);
   const id = new URL(page.url()).pathname.split("/").at(-1)!;
   await quote.showDetails();
-  await expect(quote.field("פרויקט *")).toHaveValue(project.name);
+  await expect(quote.field("תיק *")).toHaveValue(project.name);
   await expect(page.getByRole("radio", { name: "תשלום מראש", exact: true })).toBeChecked();
   await expect(quote.field(NOTE)).toHaveValue("");
   await quote.fill(NOTE, "Quotation terms only");
@@ -80,7 +80,7 @@ test("project-linked creation, recipient, local payments and RTL desktop/mobile 
   await page.reload();
   await expect(page.getByRole("radio", { name: "תשלום מראש", exact: true })).toBeChecked();
   await quote.showDetails();
-  await expect(quote.field("פרויקט *")).toHaveValue(project.name);
+  await expect(quote.field("תיק *")).toHaveValue(project.name);
   expect((await getQuote(api, id)).projectId).toBe(project.id);
   await expect(quote.field(NOTE)).toHaveValue("Quotation terms only");
   expect((await getQuote(api, id)).internalNotes).toBe("Internal information");

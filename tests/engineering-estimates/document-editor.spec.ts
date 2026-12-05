@@ -73,7 +73,7 @@ test("Draft calculation is authorized, calculates accessories without persistenc
   expect(await created.json()).toMatchObject({ version: 1, areas, ...calculated });
 });
 
-test("Grouped catalogue editing previews quantities and prices before create and saves edits across areas as one revision", async ({
+test("One-click estimate creation opens the live preview and saves grouped quantities as one revision", async ({
   api,
   page,
 }, testInfo) => {
@@ -86,6 +86,12 @@ test("Grouped catalogue editing previews quantities and prices before create and
   const project = await seedStandaloneProject(api, customer);
   await page.goto(`/projects/${project.id}?tab=estimates`);
   await page.getByRole("button", { name: "יצירת כתב כמויות", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]estimate=[^&]+/);
+  await expect(editor.document).toBeVisible();
+  const id = new URL(page.url()).searchParams.get("estimate");
+  const draft = await api.send(HTTP_METHODS.GET, `${ESTIMATES}/${id}`);
+  expect(draft.status()).toBe(HTTP_STATUS.OK);
+  expect(await draft.json()).toMatchObject({ version: 1, projectId: project.id, subtotal: "0.00" });
   await page.getByRole("textbox", { name: "שם כתב הכמויות" }).fill(name);
   await page.getByRole("button", { name: "הוספת אזור", exact: true }).click();
   await editor.table.getByLabel("שם אזור או טיפוס").fill("דירה טיפוסית");
@@ -124,12 +130,10 @@ test("Grouped catalogue editing previews quantities and prices before create and
     body: await page.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
-  await page.getByRole("button", { name: "יצירת כתב כמויות", exact: true }).click();
+  await page.getByRole("button", { name: "שמירת שינויים", exact: true }).click();
   await expect(page.getByRole("button", { name: "עריכת כתב כמויות", exact: true })).toBeVisible();
-  const id = new URL(page.url()).searchParams.get("estimate");
-  expect(id).toBeTruthy();
   const saved = await (await api.send(HTTP_METHODS.GET, `${ESTIMATES}/${id}`)).json();
-  expect(saved).toMatchObject({ version: 1, subtotal: "391.00" });
+  expect(saved).toMatchObject({ version: 2, subtotal: "391.00" });
   await page.getByRole("button", { name: "עריכת כתב כמויות", exact: true }).click();
   const reopenedDetails = await editor.details(editor.itemRows.nth(0));
   await editor.itemRows.nth(0).getByRole("button", { name: "מדידות וכללים" }).click();
@@ -140,7 +144,7 @@ test("Grouped catalogue editing previews quantities and prices before create and
   await editor.itemRows.nth(1).getByLabel("כמות לאזור אחד").fill("2");
   await expect(editor.document).toContainText("₪599.00");
   expect(await (await api.send(HTTP_METHODS.GET, `${ESTIMATES}/${id}`)).json()).toMatchObject({
-    version: 1,
+    version: 2,
     subtotal: "391.00",
   });
   await page.getByRole("button", { name: "שמירת שינויים", exact: true }).click();
@@ -149,7 +153,7 @@ test("Grouped catalogue editing previews quantities and prices before create and
   await expect(editor.document).toContainText("₪599.00");
   await expect(editor.table).toHaveCount(0);
   expect(await (await api.send(HTTP_METHODS.GET, `${ESTIMATES}/${id}`)).json()).toMatchObject({
-    version: 2,
+    version: 3,
     subtotal: "599.00",
   });
 });

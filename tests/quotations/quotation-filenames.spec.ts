@@ -56,11 +56,19 @@ const transition = async ({
     }),
   );
 
-const published = async (api: TGenAirApi, id: string): Promise<void> => {
+const published = async (api: TGenAirApi, id: string, version?: number): Promise<void> => {
   await expect
-    .poll(async (): Promise<string> => (await readPublication(api, id)).state, {
-      timeout: PUBLICATION_QA.RENDER_MS,
-    })
+    .poll(
+      async (): Promise<string> => {
+        const publication = await readPublication(api, id);
+        return version == null || publication.sourceVersion === version
+          ? publication.state
+          : "waiting";
+      },
+      {
+        timeout: PUBLICATION_QA.RENDER_MS,
+      },
+    )
     .toBe(PUBLICATION_STATE.PUBLISHED);
 };
 
@@ -72,7 +80,7 @@ const archived = async (api: TGenAirApi, id: string): Promise<void> => {
     .toBe(PUBLICATION_STATE.ARCHIVED);
 };
 
-test("v2 publication freezes canonical primary names, updates the same order ID and preserves its archived filename", async ({
+test("v2 publication freezes names, revises the approved proposal in place and preserves its archived filename", async ({
   api,
 }): Promise<void> => {
   test.setTimeout(PUBLICATION_QA.TEST_MS);
@@ -120,70 +128,67 @@ test("v2 publication freezes canonical primary names, updates the same order ID 
       warningKeys: review.warnings.map((warning): string => warning.key),
     }),
   );
-  const order = await transition({
+  const approved = await transition({
     api,
     quotation: acknowledged,
     status: QUOTATION.STATUS.APPROVED,
   });
-  await published(api, order.id);
-  const expectedOrder = `הזמנה - ${order.number} - לקוח לאחר צילום - פרויקט לאחר צילום ${building.id} - ${QUOTATION.BRAND}.pdf`;
-  const orderEffects = await quotationPublicationEffects(order.id);
-  const replacement = orderEffects.find(
+  await published(api, approved.id, approved.version);
+  const expectedApproved = `הצעת מחיר - ${approved.number} - לקוח לאחר צילום - פרויקט לאחר צילום ${building.id} - ${QUOTATION.BRAND}.pdf`;
+  const approvedEffects = await quotationPublicationEffects(approved.id);
+  const replacement = approvedEffects.find(
     (effect): boolean => effect.action === PUBLICATION_EFFECT.REPLACE,
   );
   if (!replacement) {
-    throw new Error("Missing published order");
+    throw new Error("Missing published approved proposal");
   }
 
   expect(replacement.id).toBe(proposal.id);
-  expect(replacement.name).toBe(expectedOrder);
-  const orderBytes = await publicationBytes(replacement);
-  expect(await firstPdfPageText(orderBytes)).toContain("הזמנה");
-  const orderMove = orderEffects.find(
-    (effect): boolean => effect.action === PUBLICATION_EFFECT.MOVE,
-  );
-  expect(orderMove?.parents).toEqual([
-    await publicationRoleFolder(order.id, PUBLICATION_ROLE.ORDER),
+  expect(replacement.name).toBe(expectedApproved);
+  const approvedBytes = await publicationBytes(replacement);
+  expect(await firstPdfPageText(approvedBytes)).toContain("הצעת מחיר");
+  expect(replacement.parents).toEqual([
+    await publicationRoleFolder(approved.id, PUBLICATION_ROLE.QUOTATION),
   ]);
-  expect(createHash("sha256").update(orderBytes).digest("hex")).not.toBe(
+  expect(createHash("sha256").update(approvedBytes).digest("hex")).not.toBe(
     createHash("sha256").update(proposalBytes).digest("hex"),
   );
   expect(
-    orderEffects.filter(
+    approvedEffects.filter(
       (effect): boolean =>
         effect.action === PUBLICATION_EFFECT.CREATE && effect.mimeType === MIME_TYPES.PDF,
     ),
   ).toHaveLength(1);
-  const shared = await api.send(HTTP_METHODS.PUT, `/quotation/${order.id}/apartment-links`, {
+  const shared = await api.send(HTTP_METHODS.PUT, `/quotation/${approved.id}/apartment-links`, {
     apartmentIds: [apartment.id],
     expectedApartmentIds: [],
   });
   expect(shared.ok()).toBe(true);
-  const download = await api.send(HTTP_METHODS.POST, `/quotation/${order.id}/pdf`);
+  const download = await api.send(HTTP_METHODS.POST, `/quotation/${approved.id}/pdf`);
   expect(download.status()).toBe(200);
   expect(download.headers()["content-disposition"]).toBe(
-    `attachment; filename*=UTF-8''${encodeURIComponent(expectedOrder)}`,
+    `attachment; filename*=UTF-8''${encodeURIComponent(expectedApproved)}`,
   );
   expect(decodeURIComponent(download.headers()["content-disposition"])).not.toContain(
     apartment.name,
   );
   expect(
     (
-      await api.send(HTTP_METHODS.POST, `/quotation/${order.id}/cancel`, {
-        version: order.version,
+      await api.send(HTTP_METHODS.POST, `/quotation/${approved.id}/cancel`, {
+        version: approved.version,
         reason: "Archive filename regression",
       })
     ).ok(),
   ).toBe(true);
-  await archived(api, order.id);
-  const after = await quotationPublicationEffects(order.id);
+  await archived(api, approved.id);
+  const after = await quotationPublicationEffects(approved.id);
   const finalMove = after
     .filter((effect): boolean => effect.action === PUBLICATION_EFFECT.MOVE)
     .at(-1);
   expect(finalMove?.id).toBe(proposal.id);
-  expect(finalMove?.name).toBe(expectedOrder);
+  expect(finalMove?.name).toBe(expectedApproved);
   expect(finalMove?.parents).toEqual([
-    await publicationRoleFolder(order.id, PUBLICATION_ROLE.ARCHIVE),
+    await publicationRoleFolder(approved.id, PUBLICATION_ROLE.ARCHIVE),
   ]);
   expect(
     after.filter(
@@ -191,7 +196,7 @@ test("v2 publication freezes canonical primary names, updates the same order ID 
         effect.action === PUBLICATION_EFFECT.CREATE && effect.mimeType === MIME_TYPES.PDF,
     ),
   ).toHaveLength(1);
-  expect(await publicationBytes(replacement)).toEqual(orderBytes);
+  expect(await publicationBytes(replacement)).toEqual(approvedBytes);
   expect(await publicationBytes(proposal)).toEqual(proposalBytes);
 });
 

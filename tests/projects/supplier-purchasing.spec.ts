@@ -104,9 +104,9 @@ test("manager creates supplier and agreement in RTL worksheet, then records agre
   const fixture = await createSupplierPurchasingProject(api);
   const page = await openPageAs(TEST_USERS[USER_ROLES.PURCHASING_EXECUTION_MANAGER]);
   await page.goto(`/project-boqs/${fixture.project.id}`);
-  await expect(page.getByRole("heading", { name: "רכש לפרויקט" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "רכש לתיק" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "רכש לפרויקט" }).locator("xpath=ancestor::*[@dir='rtl'][1]"),
+    page.getByRole("heading", { name: "רכש לתיק" }).locator("xpath=ancestor::*[@dir='rtl'][1]"),
   ).toHaveAttribute("dir", "rtl");
   await page.getByText("ספקים · חיפוש וניהול").click();
   await page.getByRole("searchbox", { name: "חיפוש ספק" }).focus();
@@ -165,7 +165,7 @@ test("manager creates supplier and agreement in RTL worksheet, then records agre
   await page.getByRole("button", { name: "שמור ספק" }).click();
   await expect(page.getByText(/פרטי ספק בעת הרישום: דנה רכש/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { name: "רכש לפרויקט" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "רכש לתיק" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );

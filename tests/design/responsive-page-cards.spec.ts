@@ -13,6 +13,11 @@ import {
   buildApartmentRoute,
 } from "../../src/utilities/route.utility.ts";
 
+import {
+  openWorkspaceTab,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import type { Page, Locator } from "@playwright/test";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { createTaskFormPage } from "../../src/pages/tasks.page.ts";
@@ -21,7 +26,6 @@ import { FAKE_PLACES } from "../../src/constants/fake-places.constant.ts";
 import { createProjectFormPage } from "../../src/pages/project-form.page.ts";
 import { STACK_TIMEOUTS } from "../../src/constants/environment.constant.ts";
 import { ROUTES, ROUTE_SEGMENTS } from "../../src/constants/routes.constant.ts";
-import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 
 interface ICardPair {
   first: string;
@@ -128,7 +132,7 @@ for (const viewport of VIEWPORTS) {
         name: "apartment",
         tab: "details",
         path: buildApartmentRoute(building.id, apartment.id),
-        pairs: [{ first: "לקוח קצה — דירה זו", second: "נתונים מהפרויקט האב" }],
+        pairs: [{ first: "לקוח קצה — דירה זו", second: "נתונים מתיק האב" }],
       },
       {
         name: "task",
@@ -169,7 +173,7 @@ for (const viewport of VIEWPORTS) {
           if (scenario.tab) await openWorkspaceTab(scenarioPage, scenario.tab);
           if (scenario.name === "new task") {
             const popup = createTaskFormPage(scenarioPage);
-            await popup.open();
+            await scenarioPage.getByRole("button", { name: "יצירת משימה", exact: true }).click();
             await expect(popup.form).toBeVisible();
             await expect(popup.saveButton).toBeInViewport();
             const size = await popup.form.evaluate(element => ({
@@ -211,13 +215,7 @@ for (const viewport of VIEWPORTS) {
             expect(detailsBox.y).toBeGreaterThanOrEqual(urgencyBox.y + urgencyBox.height - 2);
             expect(Math.abs(urgencyBox.width - detailsBox.width)).toBeLessThanOrEqual(2);
           }
-          // Record details now live in the header "פרטים נוספים" disclosure, whose summary
-          // also shows a "כתובת" label, so scope the card lookup to the disclosure body.
-          const cardScope = scenario.tab
-            ? scenarioPage.locator("details").filter({
-                has: scenarioPage.locator("summary").filter({ hasText: /^פרטים נוספים$/ }),
-              })
-            : scenarioPage;
+          const cardScope = scenario.tab ? projectDetailsDialog(scenarioPage) : scenarioPage;
           for (const pair of scenario.pairs) {
             const first = findCardByTitle(cardScope, pair.first).first();
             const second =

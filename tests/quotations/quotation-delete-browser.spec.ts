@@ -60,7 +60,7 @@ for (const status of Object.values(QUOTATION.STATUS)) {
     await dialog.getByRole("button", { name: "מחק הצעה" }).click();
     expect((await response).status()).toBe(204);
     await expect(page).toHaveURL(`/projects/${quotation.projectId}?tab=quotations`);
-    await expect(page.getByText("אין עדיין הצעות מחיר בפרויקט זה.", { exact: true })).toBeVisible();
+    await expect(page.getByText("אין עדיין הצעות מחיר בתיק זה.", { exact: true })).toBeVisible();
     expect(deletions).toHaveLength(1);
   });
 }

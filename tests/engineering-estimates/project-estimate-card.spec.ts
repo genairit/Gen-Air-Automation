@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import { createQuotation } from "../../src/api/quotation.api.ts";
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
-import { seedCustomer, seedStandaloneProject } from "../../src/api/seed-data.ts";
+import { seedCustomer, seedPrivateProject } from "../../src/api/seed-data.ts";
 import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
 
 const cardAppearance = (card: Locator, title: string) =>
@@ -42,7 +42,7 @@ test("Project estimate cards match quotation surfaces, typography, badges and re
   page,
 }, testInfo) => {
   const customer = await seedCustomer(api);
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const quotation = await createQuotation(api, customer.id, project.id);
   await createQuotation(api, customer.id, project.id);
   const names = ["מיזוג קומת קרקע", "מיזוג קומה ראשונה"];
@@ -104,7 +104,7 @@ test("Project estimate cards match quotation surfaces, typography, badges and re
       await card.getByText(names[0], { exact: true }).click();
     }
     await expect(page.getByRole("heading", { name: names[0], exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "חזרה לכתבי הכמויות בפרויקט", exact: true }).click();
+    await page.getByRole("button", { name: "חזרה לכתבי הכמויות בתיק", exact: true }).click();
     await expect(card).toBeVisible();
   }
 });

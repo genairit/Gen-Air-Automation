@@ -57,7 +57,7 @@ export const USER_ROLE_LABELS: Record<UserRoleType, string> = {
   [USER_ROLES.INSTALLER]: "מתקין",
   [USER_ROLES.SECRETARY]: "מזכירה",
   [USER_ROLES.SYSTEM_ADMIN]: "הנהלה / מנהל מערכת",
-  [USER_ROLES.PROJECT_MANAGER]: "מנהל פרויקט",
+  [USER_ROLES.PROJECT_MANAGER]: "מנהל תיק",
   [USER_ROLES.PURCHASING_EXECUTION_MANAGER]: "מנהל רכש וביצוע",
 };
 
@@ -69,6 +69,6 @@ export const USER_ROLE_PLURAL_LABELS: Record<UserRoleType, string> = {
   [USER_ROLES.INSTALLER]: "מתקינים",
   [USER_ROLES.SECRETARY]: "מזכירות",
   [USER_ROLES.SYSTEM_ADMIN]: "הנהלה",
-  [USER_ROLES.PROJECT_MANAGER]: "מנהלי פרויקטים",
+  [USER_ROLES.PROJECT_MANAGER]: "מנהלי תיקים",
   [USER_ROLES.PURCHASING_EXECUTION_MANAGER]: "מנהלי רכש וביצוע",
 };

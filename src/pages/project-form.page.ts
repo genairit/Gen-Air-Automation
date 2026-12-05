@@ -54,7 +54,7 @@ export const createProjectFormPage = (page: Page) => {
   };
 
   const chooseProjectType = async (projectTypeName: string) => {
-    await form.getByRole("combobox", { name: "בחירת סוג פרויקט" }).click();
+    await form.getByRole("combobox", { name: "בחירת סוג תיק" }).click();
     await page
       .getByRole("option")
       .filter({ has: page.getByText(projectTypeName, { exact: true }) })

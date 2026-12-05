@@ -5,12 +5,15 @@ import { findCardByTitle } from "../../src/pages/card.component.ts";
 import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
-import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { readTabCount, expectTabSelected } from "../../src/pages/tab.component.ts";
 import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-data.ts";
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
 import { formatBuildingLink, formatApartmentName } from "../../src/utilities/apartment.utility.ts";
+import {
+  openWorkspaceTab,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
 
 const NEW_APARTMENT = {
   floor: "4",
@@ -86,7 +89,8 @@ test("save notes on an apartment", async ({ page, api }) => {
   await apartmentPage.goto(building.id, apartment.id);
   await openWorkspaceTab(page, "details");
   await apartmentPage.notesInput.fill(APARTMENT_NOTE);
-  await openWorkspaceTab(page, "tasks");
+  await projectDetailsDialog(page).getByRole("button", { name: "סיום", exact: true }).click();
+  await openWorkspaceTab(page, "files");
   await openWorkspaceTab(page, "details");
   await expect(apartmentPage.notesInput).toHaveValue(APARTMENT_NOTE);
   await apartmentPage.saveNotesButton.click();
@@ -94,7 +98,7 @@ test("save notes on an apartment", async ({ page, api }) => {
   await expect(apartmentPage.saveNotesButton).toBeDisabled();
 
   await page.reload();
-
+  await openWorkspaceTab(page, "details");
   await expect(apartmentPage.notesInput).toHaveValue(APARTMENT_NOTE);
 });
 

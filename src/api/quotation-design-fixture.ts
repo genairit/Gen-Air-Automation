@@ -4,7 +4,7 @@ import { isRecord } from "../utilities/guard.utility.ts";
 import { HTTP_METHODS } from "../constants/http.constant.ts";
 import { QUOTATION } from "../constants/quotation.constant.ts";
 import { PAYMENT_TERMS } from "../constants/domain.constant.ts";
-import { buildCustomerInput, seedStandaloneProject } from "./seed-data.ts";
+import { buildCustomerInput, seedPrivateProject } from "./seed-data.ts";
 import type { IQuotationWriteLine } from "../interfaces/quotation.interface.ts";
 import { saveQuotation, quotationWrite, createQuotation } from "./quotation.api.ts";
 
@@ -57,7 +57,7 @@ export const seedQuotationDesign = async (api: TGenAirApi) => {
     ...buildCustomerInput(),
     paymentTerms: PAYMENT_TERMS.PREPAID,
   });
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const initial = await createQuotation(api, customer.id, project.id);
   const items = await Promise.all(
     [

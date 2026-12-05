@@ -1,5 +1,5 @@
 export const DRIVE_MANAGEMENT_COPY = {
-  ROOT: "תיקיית הפרויקט",
+  ROOT: "תיקיית התיק",
   CHOOSE: "בחירת תיקייה",
   SELECT: "בחר תיקייה זו",
   BACK: "לתיקייה הקודמת",

@@ -11,7 +11,7 @@ const PAGE_TEXT = [
   JENNY_PDF.TEXT,
 ];
 
-const buildTextPdf = (pages: string[]): Buffer => {
+export const buildTextPdf = (pages: string[]): Buffer => {
   const pageIds = pages.map((_page, index) => 4 + index * 2);
   const pdfObjects = [
     "<< /Type /Catalog /Pages 2 0 R >>",

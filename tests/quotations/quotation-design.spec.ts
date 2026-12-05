@@ -13,35 +13,37 @@ import { seedQuotationDesign } from "../../src/api/quotation-design-fixture.ts";
 import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { setQuotationCountFixture } from "../../src/environment/quotation-fixtures.ts";
 
-test("project quotations show the customer and order status in a responsive grid", async ({
+test("project quotations show customer and internal review status in a responsive grid", async ({
   page,
   api,
 }, testInfo) => {
   const { quotation, customer, project } = await seedQuotationDesign(api);
-  const order = await createQuotation(api, customer.id, project.id);
-  await setQuotationCountFixture(order.id, QUOTATION.STATUS.APPROVED);
+  const approvedQuotation = await createQuotation(api, customer.id, project.id);
+  await setQuotationCountFixture(approvedQuotation.id, QUOTATION.STATUS.APPROVED);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto(`/projects/${project.id}`);
   await openWorkspaceTab(page, "quotations");
   const tab = page.getByRole("region", { name: "הצעות מחיר", exact: true });
   const draftCard = tab.getByRole("region", { name: new RegExp(quotation.number) });
-  const orderCard = tab.getByRole("region", { name: new RegExp(order.number) });
+  const approvedCard = tab.getByRole("region", { name: new RegExp(approvedQuotation.number) });
   await expect(tab.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "הצעת מחיר חדשה", exact: true })).toBeVisible();
   await expect(draftCard.getByText("טיוטה", { exact: true })).toBeVisible();
-  await expect(orderCard.getByText("הזמנה", { exact: true })).toBeVisible();
+  await expect(
+    approvedCard.getByText(QUOTATION.STATUS_COPY.APPROVED, { exact: true }),
+  ).toBeVisible();
   await expect(draftCard).toContainText(/₪[\d,]+\.\d{2}/);
   await expect(draftCard.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
   await expect(draftCard.locator("time")).toContainText("עודכן");
   const number = await quotationBox(draftCard.getByText(quotation.number, { exact: true }));
   const client = await quotationBox(draftCard.getByText(customer.name, { exact: true }));
   expect(client.y).toBeGreaterThanOrEqual(number.y + number.height - 1);
-  await expectSameQuotationRow([draftCard, orderCard]);
+  await expectSameQuotationRow([draftCard, approvedCard]);
   await captureQuotationScreenshot(page, testInfo.outputPath("project-quotations-desktop.png"));
   await page.setViewportSize({ width: 390, height: 1100 });
-  await expectQuotationWithinViewport(page, [draftCard, orderCard]);
+  await expectQuotationWithinViewport(page, [draftCard, approvedCard]);
   const draft = await quotationBox(draftCard);
-  const approved = await quotationBox(orderCard);
+  const approved = await quotationBox(approvedCard);
   expect(Math.abs(draft.x - approved.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(draft.y - approved.y)).toBeGreaterThanOrEqual(
     Math.min(draft.height, approved.height),
@@ -85,7 +87,7 @@ test("quotation workspace keeps compact metadata, linked rows, payments and revi
   const details = page.getByRole("button", { name: /פרטי הצעה/ });
   await expect(details).toHaveAttribute("aria-expanded", "false");
   await quote.showDetails();
-  for (const name of ["לקוח *", "פרויקט *", "סוכן מכירות (אופציונלי)", "תאריך", "הנחה %"])
+  for (const name of ["לקוח *", "תיק *", "סוכן מכירות (אופציונלי)", "תאריך", "הנחה %"])
     await expect(quote.field(name)).toBeVisible();
   await details.click();
   for (const section of quotation.sections)

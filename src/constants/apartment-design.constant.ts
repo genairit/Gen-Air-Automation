@@ -7,7 +7,7 @@ export const APARTMENT_DESIGN_COPY = {
   VALIDATION_COUNT: "יש 3 שדות לתיקון לפני ההוספה",
   CONTACT_TEAM: "צוות הדירה",
   COMMERCIAL_TITLE: "נתוני הדירה",
-  INHERITED_TITLE: "נתונים מהפרויקט האב",
+  INHERITED_TITLE: "נתונים מתיק האב",
   END_CUSTOMER: "לקוח קצה — דירה זו",
   TEAM_TITLE: "צוות הדירה",
   ENGINEER: "עובד הנדסי בדירה",
@@ -26,9 +26,9 @@ export const APARTMENT_DESIGN_COPY = {
   RETRY: "נסה שוב",
   LOADING: "טוען לקוחות...",
   BLOCKED: "לא ניתן לבחור עד שיסונכרן ל-Priority",
-  PARENT_NOTES: "הערות הפרויקט האב",
+  PARENT_NOTES: "הערות תיק האב",
   APARTMENT_NOTES: "הערות הדירה",
-  DRIVE: "מבנה תיקיות ומסמכי פרויקט",
+  DRIVE: "מבנה תיקיות ומסמכי תיק",
   TIMELINE: "ציר זמן והיסטוריית סטטוס",
 } as const;
 export const APARTMENT_DESIGN_DATA = {

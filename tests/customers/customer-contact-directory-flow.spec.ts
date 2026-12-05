@@ -61,7 +61,7 @@ test("customer creation opens directly and saves an optional contact-free custom
   await form.field("TAX_ID").fill(input.taxId);
   await form.field("ADDRESS").fill(input.address);
   await form.saveButton.click();
-  await expect(page.getByRole("heading", { name: "שיוך פרויקטים ללקוח" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "שיוך תיקים ללקוח" })).toBeVisible();
   await page.getByRole("button", { name: "דלג", exact: true }).click();
   await expect(page.getByRole("heading", { name: input.name })).toBeVisible();
   const customerId = readLastPathSegment(page.url());
@@ -180,7 +180,7 @@ test("one directory contact links to a project and apartment, then unlinking pre
   }
   await page.goto(`/projects/${project.id}`);
   await openWorkspaceTab(page, "people");
-  await expect(page.getByText("איש קשר ראשי של הפרויקט")).toBeVisible();
+  await expect(page.getByText("איש קשר ראשי של התיק")).toBeVisible();
   await expect(page.locator('a[href="tel:+12025550123"]')).toBeVisible();
   const primary = await api.send(HTTP_METHODS.GET, `/customer/${customer.id}`);
   const primaryRecord: unknown = await primary.json();
@@ -234,7 +234,7 @@ test("project contact controls create, edit, unlink, and reselect a reusable dir
   await card.getByRole("button", { name: "סיום", exact: true }).click();
   await expect(page.locator('a[href="tel:+33142278186"]')).toBeVisible();
   await page.getByRole("button", { name: "ניהול אנשי קשר נוספים", exact: true }).click();
-  await findFieldByTitle(card, "תפקיד בפרויקט").fill("תיאום אתר");
+  await findFieldByTitle(card, "תפקיד בתיק").fill("תיאום אתר");
   const roleSaved = page.waitForResponse(
     response =>
       response.request().method() === HTTP_METHODS.POST &&
@@ -244,7 +244,7 @@ test("project contact controls create, edit, unlink, and reselect a reusable dir
   expect((await roleSaved).ok()).toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "ניהול אנשי קשר נוספים", exact: true }).click();
-  await expect(findFieldByTitle(card, "תפקיד בפרויקט")).toHaveValue("תיאום אתר");
+  await expect(findFieldByTitle(card, "תפקיד בתיק")).toHaveValue("תיאום אתר");
   await card.getByRole("button", { name: "ערוך איש קשר" }).click();
   await findFieldByTitle(card, "שם").fill(editedName);
   await card.getByRole("button", { name: "שמירה", exact: true }).click();
@@ -291,10 +291,10 @@ test("filtered client list popup links only selected building and apartment, con
   await form.field("TAX_ID").fill(input.taxId);
   await form.field("ADDRESS").fill(input.address);
   await form.save.click();
-  const search = page.getByPlaceholder("שם פרויקט, קוד או מספר דירה");
+  const search = page.getByPlaceholder("שם תיק, קוד או מספר דירה");
   await search.fill(building.name);
   await page.getByRole("checkbox", { name: `שיוך ${building.name}` }).click();
-  await expect(page.getByRole("dialog", { name: "אישור שינוי שיוך פרויקט" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "אישור שינוי שיוך תיק" })).toBeVisible();
   await page.getByRole("button", { name: "אשר שיוך מחדש" }).click();
   await search.fill(apartment.name);
   await page.getByRole("checkbox", { name: `שיוך ${apartment.name}` }).click();
@@ -313,7 +313,7 @@ test("filtered client list popup links only selected building and apartment, con
     await route.continue();
   });
   await page.getByRole("button", { name: "שמור שיוכים" }).click();
-  await expect(page.getByRole("heading", { name: "שיוך פרויקטים ללקוח" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "שיוך תיקים ללקוח" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button", { name: "שמור שיוכים" }).click();
   await expect(page.getByRole("dialog", { name: CUSTOMERS_COPY.LINK_PROJECTS })).toHaveCount(0);
