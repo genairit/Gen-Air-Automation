@@ -5,35 +5,82 @@ import { buildTextPdf } from "./jenny-drive-fixture.ts";
 import { isRecord } from "../utilities/guard.utility.ts";
 import { AUTOMATION_DIRECTORIES } from "../constants/environment.constant.ts";
 
-export const architectPlanPdf = (sku: string) =>
-  buildTextPdf([
-    "Ground floor mechanical plan",
-    `Level A - 3 floors - 2 units per floor - SKU ${sku}`,
-  ]);
-
-type PlanType = "Building" | "Commercial";
 type PricingScenario =
-  "saved-rate" | "alternatives" | "priced" | "missing-price" | "missing-sheet" | "low-margin";
+  | "saved-rate"
+  | "alternatives"
+  | "priced"
+  | "missing-price"
+  | "missing-sheet"
+  | "low-margin"
+  | "unnumbered-sheet";
+type ResidentialScenario = "priced" | "partial" | "saved-rate";
 
-function pricedPlanPdf(type: PlanType, id: string, scenario: PricingScenario) {
-  const measurements =
-    type === "Building"
-      ? "B-02 rev 2, building A, floor 2, apartment 24 repeated 3 times, one unit per apartment"
-      : "M-04 rev 2, floor 1, room 1, two units";
+function pricedPlanPdf(id: string, scenario: PricingScenario) {
+  const measurements = "M-04 rev 2, floor 1, room 1, two units";
   return buildTextPdf([
-    `${type} ${scenario} plan ${id}; ${measurements}; scale check labelled 5m, vector 5m; reconciled with equipment schedule; supply and install; circuit C1, ref ${scenario === "saved-rate" ? "IN-MC" : "MC-54000"}; ${scenario === "alternatives" ? "alternate option B uses three units;" : ""} ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
+    `Commercial ${scenario} plan ${id}; ${measurements}; scale check labelled 5m, vector 5m; reconciled with equipment schedule; supply and install; circuit C1, ref ${scenario === "saved-rate" ? "IN-MC" : "MC-54000"}; ${scenario === "alternatives" ? "alternate option B uses three units;" : ""} ${scenario === "missing-sheet" ? "sheet register expects M-07 rev 1" : "register complete"}`,
     `${scenario === "missing-price" ? "Pricing not supplied" : scenario === "saved-rate" ? "price list net 650; extracted selling rate 2000" : "supplier-02 net 520 overrides list net 650"}; install cost 50 sell 100; general expenses ${scenario === "low-margin" ? "1000" : "10"}`,
   ]);
 }
 
-export const buildingPlanPdf = (id: string, scenario: PricingScenario = "priced") =>
-  pricedPlanPdf("Building", id, scenario);
 export const commercialPlanPdf = (id: string, scenario: PricingScenario) =>
-  pricedPlanPdf("Commercial", id, scenario);
+  pricedPlanPdf(id, scenario);
 
-function pricedTakeoff(type: PlanType, sourceId: string, scenario: PricingScenario) {
-  const building = type === "Building";
-  const sheet = { number: building ? "B-02" : "M-04", revision: "2" };
+export const RESIDENTIAL_PLAN = {
+  AREA: "דירה טיפוס A",
+  REPEAT_COUNT: 3,
+  UNMODELLED_DESCRIPTION: "מאייד עילי בחדר שינה",
+  UNMODELLED_EVIDENCE: "סמל מאייד עילי ללא דגם בחדר שינה",
+  UNKNOWN_SKU: "XX-404",
+  UNKNOWN_DESCRIPTION: "מאייד עילי במטבח",
+} as const;
+
+export const residentialPlanPdf = (id: string, scenario: ResidentialScenario) =>
+  buildTextPdf([
+    `Residential ${scenario} plan ${id}; apartment type A repeated 3 times per the apartment schedule`,
+    scenario === "saved-rate"
+      ? "one mini-central installation IN-MC per apartment"
+      : `living room and bedroom: two wall units WA-12300; ${scenario === "partial" ? "master bedroom: one wall unit without a model; kitchen: one wall unit XX-404; service balcony: one VRF condenser EQ-LG200" : "service balcony: one multi condenser MU-01"}`,
+  ]);
+
+function residentialAreas(sourceId: string, scenario: ResidentialScenario) {
+  const line = (
+    sku: string,
+    role: string,
+    description: string,
+    quantity: number,
+    evidence: string,
+  ) => ({ sku, role, description, quantity, evidence, sourceId, page: 2 });
+  const lines =
+    scenario === "saved-rate"
+      ? [line("IN-MC", "other", "התקנת מזגן מיני מרכזי", 1, "התקנה אחת לכל דירה")]
+      : [
+          line("WA-12300", "wall", "מאייד עילי בסלון ובחדר", 2, "שני סמלי מאייד עילי WA-12300"),
+          ...(scenario === "partial"
+            ? [
+                line(
+                  "",
+                  "wall",
+                  RESIDENTIAL_PLAN.UNMODELLED_DESCRIPTION,
+                  1,
+                  RESIDENTIAL_PLAN.UNMODELLED_EVIDENCE,
+                ),
+                line(
+                  RESIDENTIAL_PLAN.UNKNOWN_SKU,
+                  "wall",
+                  RESIDENTIAL_PLAN.UNKNOWN_DESCRIPTION,
+                  1,
+                  "מאייד עילי XX-404 במטבח",
+                ),
+                line("EQ-LG200", "vrf-outdoor", "מעבה VRF במרפסת שירות", 1, "מעבה EQ-LG200"),
+              ]
+            : [line("MU-01", "outdoor", "מעבה מולטי במרפסת שירות", 1, "מעבה MU-01")]),
+        ];
+  return [{ name: RESIDENTIAL_PLAN.AREA, repeatCount: RESIDENTIAL_PLAN.REPEAT_COUNT, lines }];
+}
+
+function pricedTakeoff(sourceId: string, scenario: PricingScenario) {
+  const sheet = { number: "M-04", revision: "2" };
   const source = {
     sourceId,
     page: 2,
@@ -45,7 +92,14 @@ function pricedTakeoff(type: PlanType, sourceId: string, scenario: PricingScenar
     expectedSheets:
       scenario === "missing-sheet" ? [sheet, { number: "M-07", revision: "1" }] : [sheet],
     receivedSheets: [
-      { ...sheet, sourceId, page: 1, knownDimensionMetres: 5, drawingDimensionMetres: 5 },
+      {
+        ...sheet,
+        number: scenario === "unnumbered-sheet" ? "" : sheet.number,
+        sourceId,
+        page: 1,
+        knownDimensionMetres: 5,
+        drawingDimensionMetres: 5,
+      },
     ],
     inclusions: ["אספקה והתקנה"],
     exclusions: [],
@@ -58,18 +112,18 @@ function pricedTakeoff(type: PlanType, sourceId: string, scenario: PricingScenar
         generalExpenses: scenario === "low-margin" ? 1000 : 10,
         lines: [
           {
-            sheetNumber: sheet.number,
+            sheetNumber: scenario === "unnumbered-sheet" ? "" : sheet.number,
             revision: sheet.revision,
-            location: building ? "בניין A, דירה 24" : "חדר 1",
+            location: "חדר 1",
             system: "VRF",
-            floor: building ? "2" : "1",
+            floor: "1",
             circuit: "C1",
             catalogueReference: scenario === "saved-rate" ? "IN-MC" : "MC-54000",
             description: scenario === "saved-rate" ? "התקנה" : "יחידה פנימית",
             kind: scenario === "saved-rate" ? "other" : "equipment",
             unit: "יחידה",
-            quantity: building ? 3 : 2,
-            basis: building ? "יחידה אחת בכל אחת משלוש הדירות החוזרות" : "טבלת ציוד לפי קומה",
+            quantity: 2,
+            basis: "טבלת ציוד לפי קומה",
             reconciled: true,
             priceSources:
               scenario === "missing-price"
@@ -132,44 +186,33 @@ export async function answerArchitectAnalysis(body: unknown) {
         const match = bytes
           .toString("ascii")
           .match(
-            /(Building|Commercial) (saved-rate|alternatives|priced|missing-price|missing-sheet|low-margin) plan ([a-f0-9-]+)/,
+            /Commercial (saved-rate|alternatives|priced|missing-price|missing-sheet|low-margin|unnumbered-sheet) plan ([a-f0-9-]+)/,
           );
         if (!match) continue;
-        const [, type, scenario, id] = match;
-        if (!bytes.equals(pricedPlanPdf(type as PlanType, id, scenario as PricingScenario)))
+        const [, scenario, id] = match;
+        if (!bytes.equals(pricedPlanPdf(id, scenario as PricingScenario)))
           throw new Error("Incomplete priced plan fixture");
-        if (type === "Building" && !/apartment/i.test(String(body.instructions)))
-          throw new Error("Missing apartment takeoff instructions for the building PDF");
-        priced = pricedTakeoff(type as PlanType, sourceId, scenario as PricingScenario);
+        priced = pricedTakeoff(sourceId, scenario as PricingScenario);
         await writeFile(
           architectReceiptPath(id),
           JSON.stringify({ sourceId, sha256: createHash("sha256").update(bytes).digest("hex") }),
         );
         continue;
       }
-      const sku = bytes
+      const residential = bytes
         .toString("ascii")
-        .match(/Level A - 3 floors - 2 units per floor - SKU (QA-[a-f0-9-]+)/)?.[1];
-      if (!sku) continue;
-      if (!bytes.equals(architectPlanPdf(sku)))
-        throw new Error("PDF page contents did not match the test drawing");
+        .match(/Residential (priced|partial|saved-rate) plan ([a-f0-9-]+)/);
+      if (!residential) continue;
+      const [, scenario, id] = residential;
+      if (!bytes.equals(residentialPlanPdf(id, scenario as ResidentialScenario)))
+        throw new Error("Incomplete residential plan fixture");
+      if (!/indoor and outdoor/.test(String(body.instructions)))
+        throw new Error("Missing residential unit-count instructions for the building PDF");
       await writeFile(
-        architectReceiptPath(sku),
+        architectReceiptPath(id),
         JSON.stringify({ sourceId, sha256: createHash("sha256").update(bytes).digest("hex") }),
       );
-      const measured = {
-        sourceId,
-        page: 2,
-        evidence: "2 units per floor on Level A",
-        sku,
-        quantity: 2,
-      };
-      areas.push({
-        name: "Level A",
-        repeatCount: 3,
-        // A repeated model citation represents the same measured units.
-        lines: [measured, { ...measured }],
-      });
+      areas.push(...residentialAreas(sourceId, scenario as ResidentialScenario));
     }
   }
   const text = JSON.stringify(
