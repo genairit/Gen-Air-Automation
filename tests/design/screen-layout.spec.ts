@@ -64,8 +64,8 @@ const readScenario = () => {
 
 const readScreens = (scenario: ILayoutScenario) => ({
   board: { path: ROUTES.BOARD, text: scenario.project.name },
-  newProject: { path: ROUTES.NEW_PROJECT, text: "יצירת פרויקט חדש" },
-  editProject: { path: buildEditProjectRoute(scenario.project.id), text: "עריכת פרויקט" },
+  newProject: { path: ROUTES.NEW_PROJECT, text: "יצירת תיק חדש" },
+  editProject: { path: buildEditProjectRoute(scenario.project.id), text: "עריכת תיק" },
   project: { path: buildProjectRoute(scenario.project.id), text: scenario.project.name },
   building: { path: buildProjectRoute(scenario.building.id), text: scenario.building.name },
   apartment: {
@@ -83,7 +83,7 @@ const readScreens = (scenario: ILayoutScenario) => ({
   task: { path: buildTaskRoute(scenario.task.id), text: scenario.task.title },
   newTask: { path: buildProjectRoute(scenario.project.id), text: "משימה חדשה" },
   employees: { path: ROUTES.EMPLOYEES, text: "הוספת עובד" },
-  settings: { path: ROUTES.SETTINGS, text: "סטטוסי פרויקט קבועים" },
+  settings: { path: ROUTES.SETTINGS, text: "מראה האפליקציה" },
   login: { path: ROUTES.LOGIN, text: "התחברות למערכת" },
 });
 
@@ -137,7 +137,7 @@ for (const width of WIDTHS) {
       ) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
-      } else {
+      } else if (name !== "settings") {
         await expect(page.locator('img[aria-hidden="true"]:visible').first()).toBeVisible();
       }
       const geometry = await page.evaluate(() => ({
@@ -147,7 +147,7 @@ for (const width of WIDTHS) {
       expect(geometry.content).toBeLessThanOrEqual(geometry.viewport);
       expect(errors).toEqual([]);
       if (name === "newProject" && width === 1440) {
-        const picker = page.getByRole("combobox", { name: "בחירת סוג פרויקט" });
+        const picker = page.getByRole("combobox", { name: "בחירת סוג תיק" });
         await picker.click();
         for (const title of Object.values(PROJECT_TYPE_NAMES)) {
           await expect(page.getByRole("option").filter({ hasText: title }).first()).toBeVisible();

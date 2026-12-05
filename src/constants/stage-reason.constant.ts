@@ -21,7 +21,7 @@ export const STAGE_REASON_COPY = {
   CANCEL: "ביטול",
   CLOSE: "סגירה",
   REQUIRED_ERROR: "יש להזין סיבה להמתנה",
-  PROJECT_CONTEXT: "יש לפרט למה או למי הפרויקט ממתין. הסיבה תוצג בעמוד הפרויקט ובציר הזמן.",
+  PROJECT_CONTEXT: "יש לפרט למה או למי התיק ממתין. הסיבה תוצג בעמוד התיק ובציר הזמן.",
   APARTMENT_CONTEXT: "יש לפרט למה או למי הדירה ממתינה. הסיבה תוצג בעמוד הדירה ובציר הזמן.",
   BANNER_TITLE: "סיבת ההמתנה",
   BANNER_EMPTY: "לא תועדה סיבה",
@@ -34,7 +34,7 @@ export const BULK_STAGE_COPY = {
   SELECTED_SUFFIX: "דירות נבחרו",
 } as const;
 
-export const PROJECT_EDIT_STATUS_LABEL = "סטטוס פרויקט";
+export const PROJECT_EDIT_STATUS_LABEL = "סטטוס תיק";
 
 export const formatBulkReasonTitle = (count: number) =>
   `העברת ${count} דירות לשלב ״${PROJECT_STATUS_NAMES.WAITING_RESPONSE}״`;

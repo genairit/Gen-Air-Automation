@@ -1,4 +1,5 @@
 export const QUOTATION = {
+  STATUS_COPY: { APPROVED: "מאושרת לשליחה" },
   STATUS: { DRAFT: "draft", REVIEW: "review", APPROVED: "approved", CANCELLED: "cancelled" },
   CANCELLATION_KIND: { MANUAL: "manual" },
   SYSTEM: { VRF: "VRF", MULTI: "MULTI", SINGLE: "SINGLE", GENERAL: "GEN" },

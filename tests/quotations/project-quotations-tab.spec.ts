@@ -24,21 +24,21 @@ import { HTTP_METHODS } from "../../src/constants/http.constant.ts";
 import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
+import { createQuotationPage } from "../../src/pages/quotation.page.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { PROJECT_TYPE_NAMES } from "../../src/constants/domain.constant.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
 import { seedQuotationForDeletion } from "../../src/api/quotation-delete-fixture.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
-import { expectSameQuotationRow } from "../../src/utilities/quotation-layout.utility.ts";
 import { workspaceTab, openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 
 const quotationsPanel = (page: Page) => page.getByRole("tabpanel", { name: "הצעות מחיר" });
 const createButton = (page: Page) =>
   page.getByRole("button", { name: "הצעת מחיר חדשה", exact: true });
-const emptyMessage = "אין עדיין הצעות מחיר בפרויקט זה.";
+const emptyMessage = "אין עדיין הצעות מחיר בתיק זה.";
 
 for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const) {
-  test(`empty ${kind} tab creates a new quotation for its own project and customer`, async ({
+  test(`${kind} quotation creation uses the allowed path for the project and customer`, async ({
     api,
     page,
   }) => {
@@ -65,11 +65,28 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
     await openWorkspaceTab(page, "quotations");
     const panel = quotationsPanel(page);
     const returnUrl = page.url();
-    await expect(panel).toHaveText(emptyMessage);
-    await expect(panel.getByRole("heading")).toHaveCount(0);
+    await expect(panel).toContainText(emptyMessage);
     const action = createButton(page);
+    if (
+      kind === PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING ||
+      kind === PROJECT_TYPE_NAMES.COMMERCIAL
+    ) {
+      await expect(action).toHaveCount(0);
+      await panel.getByRole("button", { name: "העלאת תוכניות להצעה", exact: true }).click();
+      await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
+      const message = "בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.";
+      await page.goto(`/projects/${project.id}/quotations/new`);
+      await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
+      await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
+      const denied = await api.send(HTTP_METHODS.POST, "/quotation", {
+        projectId: project.id,
+        customerId: customer.id,
+      });
+      expect(denied.status()).toBe(409);
+      expect(await denied.text()).toContain(message);
+      return;
+    }
     await expect(action).toBeVisible();
-    await expectSameQuotationRow([workspaceTab(page, "quotations"), action]);
     await action.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/quotations/new$`));
     await expect(
@@ -85,6 +102,19 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
       projectId: project.id,
       status: QUOTATION.STATUS.DRAFT,
     });
+    const offerType = page.getByRole("combobox", { name: "סוג הצעה לדירה", exact: true });
+    if (kind === "apartment") {
+      await page.setViewportSize({ width: 1680, height: 1000 });
+      await expect(page.getByRole("article", { name: "מסמך ההצעה", exact: true })).toBeVisible();
+      await createQuotationPage(page).select("סוג הצעה לדירה", "upgrade");
+      await page.reload();
+      await expect(offerType).toHaveText("שדרוג");
+      const upgraded = await api.send(HTTP_METHODS.GET, `/quotation/${saved.id}`);
+      expect(upgraded.ok()).toBe(true);
+      expect(await upgraded.json()).toMatchObject({ apartmentOfferType: "upgrade" });
+    } else {
+      await expect(offerType).toHaveCount(0);
+    }
     await page.getByRole("link", { name: /חזרה להצעות מחיר/ }).click();
     await expect(page).toHaveURL(returnUrl);
     await expect(
@@ -119,7 +149,7 @@ test("each linked record has one card with its recipient, current total and last
   expect(summary.status()).toBe(200);
   const rows: { items: { id: string; updatedAt: string }[] } = await summary.json();
   for (const [document, status] of [
-    [order, "הזמנה"],
+    [order, QUOTATION.STATUS_COPY.APPROVED],
     [multiBrand, "טיוטה"],
   ] as const) {
     const button = panel.getByRole("button", {
@@ -160,7 +190,7 @@ test("a customerless apartment cannot create a quotation; readers can see the ta
   await page.goto(route);
   await openWorkspaceTab(page, "quotations");
   await createButton(page).click();
-  await expect(page.getByText("יש לקשר לקוח לפרויקט כדי ליצור הצעת מחיר.")).toBeVisible();
+  await expect(page.getByText("יש לקשר לקוח לתיק כדי ליצור הצעת מחיר.")).toBeVisible();
   await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
   await withRolePermissions(
     USER_ROLES.ENGINEER,

@@ -20,6 +20,7 @@ import { findTab, findCountedTab } from "./tab.component.ts";
 import { buildStartPattern } from "../utilities/regex.utility.ts";
 import type { TaskLinkKindType } from "../constants/domain.constant.ts";
 import { selectDueDate, parseDateInputValue } from "./date-field.component.ts";
+import { openProjectTasks, projectTasksDialog } from "./project-workspace.component.ts";
 import { findLinkUnderLabel, findListUnderTitle, findLinkTileByLabel } from "./field.component.ts";
 
 export interface ITaskDetailsInput {
@@ -51,6 +52,7 @@ export const createTaskFormPage = (page: Page) => {
     name: buildStartPattern(TASK_COPY.ASSIGNEE),
   });
   const open = async () => {
+    if (!(await projectTasksDialog(page).isVisible())) await openProjectTasks(page);
     await createProjectPage(page).newTaskButton.click();
     await page.getByRole("menuitem", { name: /כללי/ }).click();
   };

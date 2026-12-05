@@ -78,7 +78,7 @@ for (const width of [1440, 390]) {
         .first(),
     ).toBeVisible();
     await expect(page.getByRole("combobox", { name: "לקוח *", exact: true })).toBeDisabled();
-    await expect(page.getByRole("combobox", { name: "פרויקט *", exact: true })).toBeDisabled();
+    await expect(page.getByRole("combobox", { name: "תיק *", exact: true })).toBeDisabled();
     const back = page.getByRole("link", { name: new RegExp(`משימה: ${task.title}`) });
     await expect(back).toBeVisible();
     await back.click();
@@ -170,7 +170,7 @@ test("missing direct customer blocks create and no quotation grant suppresses pr
   await page.setViewportSize({ width: 390, height: 1000 });
   await createTaskPage(page).goto(task.id);
   const section = page.getByRole("region", { name: "הצעת מחיר משויכת", exact: true });
-  await expect(section).toContainText("יש לשייך לקוח ישירות לפרויקט");
+  await expect(section).toContainText("יש לשייך לקוח ישירות לתיק");
   await expect(section.getByRole("button", { name: "יצירת הצעת מחיר", exact: true })).toHaveCount(
     0,
   );

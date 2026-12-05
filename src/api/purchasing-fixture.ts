@@ -12,7 +12,7 @@ import { isRecord } from "../utilities/guard.utility.ts";
 import { HTTP_METHODS } from "../constants/http.constant.ts";
 import { QUOTATION } from "../constants/quotation.constant.ts";
 import { PAYMENT_TERMS } from "../constants/domain.constant.ts";
-import { seedCustomer, seedStandaloneProject } from "./seed-data.ts";
+import { seedCustomer, seedPrivateProject } from "./seed-data.ts";
 import { createCatalogueFixture } from "../environment/quotation-fixtures.ts";
 import { MATERIAL_STATUS, MATERIAL_BASIS } from "../constants/purchasing.constant.ts";
 
@@ -95,7 +95,7 @@ export const seedPurchasingProject = async (
   categories = ["צנרת QA", "בידוד QA"],
 ) => {
   const customer = await seedCustomer(api);
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const catalogue = await createCatalogueFixture();
   const materials = await Promise.all(
     categories.map(async category => {

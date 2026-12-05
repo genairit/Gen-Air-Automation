@@ -7,9 +7,7 @@ test("customer and apartment pages omit retired contact panels", async ({ page, 
   const customer = await seedCustomer(api);
   await page.goto(buildCustomerRoute(customer.id));
   await expect(
-    page.getByText(
-      "רישומים קיימים נשמרו. אנשי קשר חדשים מנוהלים במדריך ומשויכים לפרויקט או לדירה.",
-    ),
+    page.getByText("רישומים קיימים נשמרו. אנשי קשר חדשים מנוהלים במדריך ומשויכים לתיק או לדירה."),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "הוספת איש קשר" })).toHaveCount(0);
   const building = await seedBuilding(api, customer);
@@ -17,9 +15,7 @@ test("customer and apartment pages omit retired contact panels", async ({ page, 
   await page.goto(buildApartmentRoute(building.id, apartment.id));
   await openWorkspaceTab(page, "people");
   await expect(
-    page.getByText(
-      "רישומים קיימים נשמרו. אנשי קשר חדשים מנוהלים במדריך ומשויכים לפרויקט או לדירה.",
-    ),
+    page.getByText("רישומים קיימים נשמרו. אנשי קשר חדשים מנוהלים במדריך ומשויכים לתיק או לדירה."),
   ).toHaveCount(0);
   await expect(page.getByText("איש קשר היסטורי בדירה", { exact: true })).toHaveCount(0);
 });

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import { JENNY_PDF } from "../constants/jenny.constant.ts";
 import { JENNY_DRIVE_PDF } from "./jenny-drive-fixture.ts";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { PUBLICATION_EFFECT } from "../constants/quotation-publication.constant.ts";
 
 const originalLoad = Module._load;
@@ -123,7 +123,13 @@ const metadata = id => {
 
 const fixtureChildren = id => {
   loadLegacyFixtures();
-  const created = [...createdMetadata.values()].filter(source => source.parents.includes(id));
+  const created = [...createdMetadata.values()].filter(source => {
+    if (!source.parents.includes(id)) return false;
+    // External test files live in the provider fixture directory and can be deleted outside the app.
+    if (/^qa-external-[a-f0-9-]{36}$/.test(source.id))
+      return existsSync(join(process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR, source.id));
+    return true;
+  });
   const projectId = projectIdFrom(id, "qa-project-");
   if (projectId) {
     return [...created, metadata(nestedFolder(projectId))];
@@ -248,6 +254,13 @@ const publicationMethods = {
       md5: expectedMd5,
     });
   },
+  downloadPublishedRevision: async (fileId, revisionId) => {
+    const revision = publicationRevisions.get(revisionId);
+    if (!revision?.retained || revision.fileId !== fileId) {
+      throw new Error("Fake Drive revision has not been retained");
+    }
+    return readFile(join(publicationDirectory(), `${fileId}-${revisionId}.pdf`));
+  },
   movePublicationFile: async (fileId, sourceParents, destinationId) => {
     assertPublicationRunning();
     const source = metadata(fileId);
@@ -299,6 +312,7 @@ const fakeMethods = {
     if (directory) {
       await mkdir(directory, { recursive: true });
       const content = await readFile(localPath);
+      await writeFile(join(directory, id), content);
       const bytes = content.length;
       const sha256 = createHash("sha256").update(content).digest("hex");
       await appendFile(
@@ -317,7 +331,18 @@ const fakeMethods = {
     foldersByParentAndName.set(folderKey(destinationFolderId, source.name), fileId);
   },
   countDescendantFiles: async ids => new Map(ids.map(id => [id, 2])),
-  listChildren: async id => fixtureChildren(id).map(displayItem),
+  listChildren: async id => {
+    const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
+    if (
+      directory &&
+      /^qa-project-[0-9a-f-]+$/.test(id) &&
+      existsSync(join(directory, `fail-list-${id}`))
+    ) {
+      await unlink(join(directory, `fail-list-${id}`));
+      throw new Error("Fake Drive folder listing failed");
+    }
+    return fixtureChildren(id).map(displayItem);
+  },
   listAll: async query => {
     const parentIds = Array.from(query.matchAll(/'([^']+)' in parents/g), match => match[1]);
     if (parentIds.length === 0) {
@@ -326,7 +351,18 @@ const fakeMethods = {
 
     return parentIds.flatMap(fixtureChildren);
   },
-  downloadFile: async id => {
+  downloadFile: async (id, maxBytes) => {
+    const directory = process.env.GEN_AIR_FAKE_DRIVE_STATE_DIR;
+    if (
+      directory &&
+      /^(qa-upload-\d+|qa-external-[a-f0-9-]{36})$/.test(id) &&
+      createdMetadata.has(id)
+    ) {
+      const content = await readFile(join(directory, id));
+      if (maxBytes !== undefined && content.length > maxBytes)
+        throw new Error("File exceeds download limit");
+      return content;
+    }
     const contentByPrefix = {
       [JENNY_PDF.FILE_PREFIX]: JENNY_DRIVE_PDF,
       "qa-plan-": Buffer.from("%PDF-1.4\nQA plan\n"),

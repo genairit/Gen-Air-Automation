@@ -314,7 +314,7 @@ for (const building of [false, true]) {
         await expect(page.getByRole("tab", { name: "קבצים", exact: true })).toHaveCount(0);
         await expect(page.getByRole("tab", { name: "משימות", exact: true })).toHaveCount(0);
         await expect(view.driveCard).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "משימות הפרויקט" })).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "משימות התיק" })).toHaveCount(0);
         expect(
           requests.some(
             path => path.startsWith("/api/project-drive/") || path.startsWith("/api/task"),

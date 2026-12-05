@@ -201,7 +201,7 @@ test("editing a shared role contact shows the warning and retains its role after
   await page.goto(buildProjectRoute(project.id));
   await openWorkspaceTab(page, "people");
   await openContactRoleControls(page, PROJECT_CONTACT_ROLES.PROJECT_MANAGER);
-  await page.getByRole("button", { name: "ערוך פרטי מנהל פרויקט", exact: true }).click();
+  await page.getByRole("button", { name: "ערוך פרטי מנהל תיק", exact: true }).click();
   await expect(
     page.getByText(PROJECT_CONTACT_ROLE_COPY.SHARED_EDIT, { exact: true }),
   ).toBeVisible();

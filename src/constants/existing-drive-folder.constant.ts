@@ -3,7 +3,7 @@ export const EXISTING_DRIVE_COPY = {
   NEW: "יצירת תיקייה חדשה",
   EXISTING: "קישור לתיקייה קיימת",
   INPUT: "קישור או מזהה תיקיית Google Drive",
-  CHECKED: "התיקייה נבדקה ותקושר לפרויקט",
+  CHECKED: "התיקייה נבדקה ותקושר לתיק",
   LINKED: "תיקייה קיימת מקושרת",
   MISSING: "מבנה התיקיות אינו מלא",
   COMPLETE: "השלם תיקיות חסרות",

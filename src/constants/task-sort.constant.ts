@@ -7,7 +7,7 @@ export const TASK_SORT_MODES = {
 export type TaskSortModeType = (typeof TASK_SORT_MODES)[keyof typeof TASK_SORT_MODES];
 
 export const TASK_SORT_COPY = {
-  ALL: "הכל",
+  ALL: "בטיפולי",
   OVERDUE: "באיחור",
   LABEL: "מיון משימות",
   DEFAULT: "דחופות תחילה",

@@ -228,7 +228,7 @@ test("manager selects across category tabs, records partial order and sees persi
   await page.goto(`/project-boqs/${project.id}`);
   const first = lines[0].material;
   const second = lines[1].material;
-  await expect(page.getByRole("heading", { name: "רכש לפרויקט" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "רכש לתיק" })).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "קטגוריות חומרים" }).getByRole("tab");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await expect(tabs.first()).toContainText(first.category);

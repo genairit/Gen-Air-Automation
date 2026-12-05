@@ -7,5 +7,9 @@ export const selectMuiOption = async (
   value: string,
 ): Promise<void> => {
   await select.click();
-  await page.locator(`[role="option"][data-value="${value}"]`).click();
+  const menu = page.locator(".MuiPopover-root").filter({
+    has: page.locator(`[role="option"][data-value="${value}"]`),
+  });
+  await menu.locator(`[role="option"][data-value="${value}"]`).click();
+  await menu.waitFor({ state: "detached" });
 };

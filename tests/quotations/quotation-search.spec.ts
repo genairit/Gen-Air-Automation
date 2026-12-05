@@ -15,7 +15,7 @@ import { isCustomer } from "../../src/utilities/entity-guard.utility.ts";
 import { createQuotation, quotationDocument } from "../../src/api/quotation.api.ts";
 
 const CUSTOMER = "לקוח *";
-const PROJECT = "פרויקט *";
+const PROJECT = "תיק *";
 const NO_RESULTS = "אין אפשרויות";
 const readQuotation = async (api: Parameters<typeof createQuotation>[0], id: string) =>
   quotationDocument(await api.send(HTTP_METHODS.GET, `/quotation/${id}`));
