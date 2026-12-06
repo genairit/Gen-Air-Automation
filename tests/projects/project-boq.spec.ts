@@ -15,9 +15,13 @@ import { QUOTATION } from "../../src/constants/quotation.constant.ts";
 import { PAYMENT_TERMS } from "../../src/constants/domain.constant.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { TEST_USERS } from "../../src/constants/test-users.constant.ts";
-import { seedCustomer, seedStandaloneProject } from "../../src/api/seed-data.ts";
 import { createCatalogueFixture } from "../../src/environment/quotation-fixtures.ts";
 import { MATERIAL_STATUS, MATERIAL_BASIS } from "../../src/constants/purchasing.constant.ts";
+import {
+  seedCustomer,
+  seedPrivateProject,
+  seedStandaloneProject,
+} from "../../src/api/seed-data.ts";
 
 const BOQ_REVIEW = { PENDING: "pending", CONFIRMED: "confirmed" } as const;
 const MATERIAL_UNIT = { UNIT: "unit", METRE: "m" } as const;
@@ -56,7 +60,7 @@ const createMaterial = async (api: TGenAirApi, unit: MaterialUnitType = MATERIAL
 };
 const fixture = async (api: TGenAirApi) => {
   const customer = await seedCustomer(api);
-  const project = await seedStandaloneProject(api, customer);
+  const project = await seedPrivateProject(api, customer);
   const catalogue = await createCatalogueFixture();
   const fixed = await createMaterial(api);
   const measured = await createMaterial(api, MATERIAL_UNIT.METRE);
@@ -78,7 +82,7 @@ const fixture = async (api: TGenAirApi) => {
     ],
   });
   expect(breakdown.status()).toBe(200);
-  const initial = await createQuotation(api, customer.id);
+  const initial = await createQuotation(api, customer.id, project.id);
   const draft = await saveQuotation(api, initial.id, {
     ...quotationWrite(initial),
     projectId: project.id,
