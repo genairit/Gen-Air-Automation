@@ -7,12 +7,15 @@ import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { findCardByTitle } from "../../src/pages/card.component.ts";
-import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
+import { findFieldByTitle } from "../../src/pages/field.component.ts";
+import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
+import { getAuthStatePath } from "../../src/utilities/auth-state.utility.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 import { formatApartmentName } from "../../src/utilities/apartment.utility.ts";
 import { readTabCount, expectTabSelected } from "../../src/pages/tab.component.ts";
 import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-data.ts";
+import { APARTMENT_COPY, PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
 
@@ -43,6 +46,88 @@ test("add an apartment to a building and see it listed and counted", async ({ pa
   await expect
     .poll(() => readTabCount(projectPage.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED)))
     .toBe(SINGLE_APARTMENT_COUNT);
+});
+
+test("edit an apartment's floor and number, with validation and persistence", async ({
+  page,
+  api,
+}) => {
+  const customer = await seedCustomer(api);
+  const building = await seedBuilding(api, customer);
+  const originalNumber = createApartmentNumber();
+  const siblingNumber = createApartmentNumber();
+  const originalFloor = "3";
+  const apartment = await api.createApartment(building.id, {
+    customerId: customer.id,
+    customerApartment: originalNumber,
+    customerFloor: Number(originalFloor),
+  });
+  await api.createApartment(building.id, {
+    customerId: customer.id,
+    customerFloor: 4,
+    customerApartment: siblingNumber,
+  });
+  const number = createApartmentNumber();
+  const floor = "-1";
+  const trigger = page.getByRole("button", { name: "עריכת דירה", exact: true });
+  const editor = page.getByRole("dialog", { name: "עריכת דירה", exact: true });
+  const floorField = findFieldByTitle(editor, APARTMENT_COPY.FLOOR);
+  const numberField = findFieldByTitle(editor, APARTMENT_COPY.NUMBER);
+  const save = editor.getByRole("button", { name: "שמור שינויים", exact: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createApartmentPage(page).goto(building.id, apartment.id);
+  await trigger.click();
+  await expect(floorField).toBeFocused();
+  await expect(floorField).toHaveValue(originalFloor);
+  await expect(numberField).toHaveValue(originalNumber);
+
+  await floorField.fill(floor);
+  await editor.getByRole("button", { name: "ביטול", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(floorField).toHaveValue(originalFloor);
+  await numberField.fill("");
+  await save.click();
+  await expect(editor.getByText("שדה חובה", { exact: true })).toBeVisible();
+
+  await floorField.fill(floor);
+  await numberField.fill(siblingNumber);
+  await save.click();
+  await expect(editor.getByRole("alert")).toContainText("כבר קיימת בבניין");
+  await expect(floorField).toHaveValue(floor);
+
+  await numberField.fill(number);
+  await save.click();
+  await expect(editor).toBeHidden();
+  const updatedUnit = `${formatApartmentName(number)} · קומה ${floor}`;
+  const heading = page.getByRole("heading", { name: updatedUnit });
+  await expect(heading).toBeVisible();
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(page.getByText(apartment.code, { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: /חזרה לבניין$/ }).click();
+  await expect(page.getByRole("button", { name: updatedUnit, exact: true })).toBeVisible();
+});
+
+test.describe("apartment read-only access", () => {
+  test.use({ storageState: getAuthStatePath(USER_ROLES.ENGINEER) });
+
+  test("hide apartment editing from users without project update permission", async ({
+    page,
+    api,
+  }) => {
+    const building = await seedBuilding(api, await seedCustomer(api));
+    const apartment = await seedApartment(api, building);
+
+    await createApartmentPage(page).goto(building.id, apartment.id);
+
+    await expect(page.getByText(apartment.code, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "עריכת דירה", exact: true })).toHaveCount(0);
+  });
 });
 
 test("an apartment page shows its team and the values inherited from the building", async ({
