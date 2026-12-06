@@ -1,3 +1,8 @@
+import {
+  openWorkspaceTab,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
@@ -10,10 +15,6 @@ import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-da
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
 import { formatBuildingLink, formatApartmentName } from "../../src/utilities/apartment.utility.ts";
-import {
-  openWorkspaceTab,
-  projectDetailsDialog,
-} from "../../src/pages/project-workspace.component.ts";
 
 const NEW_APARTMENT = {
   floor: "4",
@@ -137,4 +138,45 @@ test("returning from an apartment restores the building list search and stage fi
   await expect(projectPage.apartmentSearch).toHaveValue(apartment.name);
   await expectTabSelected(projectPage.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED));
   await expect(projectPage.findApartmentRow(apartment.name)).toBeVisible();
+});
+
+test("sort building apartments by name in both directions while keeping search and stage", async ({
+  api,
+  page,
+}) => {
+  const building = await seedBuilding(api, await seedCustomer(api));
+  const customer = await seedCustomer(api);
+  for (const [number, floor] of [
+    ["10", 1],
+    ["2", 3],
+    ["1", 2],
+  ] as const) {
+    await api.createApartment(building.id, {
+      customerId: customer.id,
+      customerFloor: floor,
+      customerApartment: number,
+    });
+  }
+  const ui = createProjectPage(page);
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await ui.goto(building.id);
+  await openWorkspaceTab(page, "apartments");
+  await ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED).click();
+  await ui.apartmentSearch.fill("דירה");
+  const sort = page.getByRole("combobox", { name: "מיון דירות" });
+  const names = page.getByText(/^דירה (1|2|10)$/);
+  await expect(names).toHaveCount(3);
+  for (const [label, order, value] of [
+    ["שם הדירה (א–ת)", ["דירה 1", "דירה 2", "דירה 10"], "asc"],
+    ["שם הדירה (ת–א)", ["דירה 10", "דירה 2", "דירה 1"], "desc"],
+  ] as const) {
+    await sort.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await expect(names).toHaveText([...order]);
+    await expect(page).toHaveURL(new RegExp(`apartmentSort=${value}`));
+  }
+  await page.reload();
+  await expect(names).toHaveText(["דירה 10", "דירה 2", "דירה 1"]);
+  await expect(ui.apartmentSearch).toHaveValue("דירה");
+  await expectTabSelected(ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED));
 });
