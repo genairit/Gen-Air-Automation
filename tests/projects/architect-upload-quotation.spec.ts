@@ -163,7 +163,7 @@ const startWithJenny = async (page: Page, files: typeof plan | (typeof plan)[]) 
   await openWorkspaceTab(page, "files");
   await trackQuotation(page).click();
   const panel = architectJenny(page);
-  const picker = panel.locator("input[type=file]");
+  const picker = panel.locator('input[type=file][aria-label="בחירת קבצים"]');
   await expect(picker).toBeEnabled();
   await picker.setInputFiles(files);
   await panel.getByRole("button", { name: "יצירת כתב כמויות", exact: true }).click();
@@ -199,7 +199,7 @@ test("uploading plans is passive and Jenny explicitly starts one draft from mult
       bytes: [...file.buffer],
     })),
   );
-  await expect(panel.locator("input[type=file]")).toBeEnabled();
+  await expect(panel.locator('input[type=file][aria-label="בחירת קבצים"]')).toBeEnabled();
   await drop.dispatchEvent("drop", { dataTransfer: transfer });
   await expect(panel.getByRole("checkbox", { name: plan.name })).toBeChecked();
   await expect(panel.getByRole("checkbox", { name: supplementaryImage.name })).toBeChecked();
