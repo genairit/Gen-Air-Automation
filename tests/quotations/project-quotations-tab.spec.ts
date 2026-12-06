@@ -63,7 +63,7 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
           });
     await page.goto(buildProjectRoute(project.id));
     await openWorkspaceTab(page, "quotations");
-    const panel = quotationsPanel(page);
+    const panel = quotationsPanel(page).getByRole("region", { name: "הצעות מחיר", exact: true });
     const returnUrl = page.url();
     await expect(panel).toContainText(emptyMessage);
     const action = createButton(page);
@@ -122,7 +122,7 @@ test("each linked record has one card with its recipient, current total and last
   const other = await createQuotation(api, customer.id);
   await page.goto(buildProjectRoute(project.id));
   await openWorkspaceTab(page, "quotations");
-  const panel = quotationsPanel(page);
+  const panel = quotationsPanel(page).getByRole("region", { name: "הצעות מחיר", exact: true });
   await expect(panel.getByRole("button")).toHaveCount(2);
   await expect(panel.getByText(other.number)).toHaveCount(0);
   await expect(panel.getByRole("heading")).toHaveCount(0);
@@ -180,7 +180,7 @@ test("a customerless apartment cannot create a quotation; readers can see the ta
       const reader = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
       await reader.goto(route);
       await openWorkspaceTab(reader, "quotations");
-      await expect(quotationsPanel(reader)).toHaveText(emptyMessage);
+      await expect(quotationsPanel(reader).getByText(emptyMessage, { exact: true })).toBeVisible();
       await expect(createButton(reader)).toHaveCount(0);
     },
   );
