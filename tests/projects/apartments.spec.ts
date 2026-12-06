@@ -10,11 +10,11 @@ import { findCardByTitle } from "../../src/pages/card.component.ts";
 import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
+import { formatApartmentName } from "../../src/utilities/apartment.utility.ts";
 import { readTabCount, expectTabSelected } from "../../src/pages/tab.component.ts";
 import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-data.ts";
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
-import { formatBuildingLink, formatApartmentName } from "../../src/utilities/apartment.utility.ts";
 
 const NEW_APARTMENT = {
   floor: "4",
@@ -59,7 +59,7 @@ test("an apartment page shows its team and the values inherited from the buildin
   await openWorkspaceTab(page, "people");
   await expect(findCardByTitle(page, PROJECT_PAGE_COPY.TEAM_TITLE)).toBeVisible();
   await expect(page.getByText(SEED_VALUES.CUSTOMER_CONTACT_NAME, { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: formatBuildingLink(building.name) })).toBeVisible();
+  await expect(page.getByRole("link", { name: "חזרה לבניין", exact: true })).toBeVisible();
 });
 
 test("change an apartment stage independently of its building", async ({ page, api }) => {
@@ -130,7 +130,7 @@ test("returning from an apartment restores the building list search and stage fi
   await projectPage.findApartmentRow(apartment.name).getByText(apartment.name).click();
 
   await expect(page).toHaveURL(buildApartmentRoute(building.id, apartment.id));
-  await page.getByRole("link", { name: formatBuildingLink(building.name) }).click();
+  await page.getByRole("link", { name: "חזרה לבניין", exact: true }).click();
   await expect(page.getByRole("tab", { name: "דירות", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
