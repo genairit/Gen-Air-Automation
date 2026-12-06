@@ -206,6 +206,16 @@ for (const viewport of [
     const viewportElement = panel.locator('[data-app-scroll-region="apartment-rows"]');
     const sort = page.getByRole("combobox", { name: "מיון דירות" });
     await expect(sort).toBeInViewport();
+    if (viewport.width >= 1000) {
+      const gap = await panel.locator("[data-apartment-filters]").evaluate(el => {
+        const [first, second] = Array.from(el.children, item => item.getBoundingClientRect()).sort(
+          (a, b) => a.left - b.left,
+        );
+        return second.left - first.right;
+      });
+      expect(gap).toBeGreaterThanOrEqual(5);
+      expect(gap).toBeLessThanOrEqual(7);
+    }
     await expect
       .poll(() => viewportElement.evaluate(el => el.scrollHeight - el.clientHeight))
       .toBeGreaterThan(100);
