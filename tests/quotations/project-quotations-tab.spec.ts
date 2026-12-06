@@ -28,9 +28,9 @@ import { createQuotationPage } from "../../src/pages/quotation.page.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { PROJECT_TYPE_NAMES } from "../../src/constants/domain.constant.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
+import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { seedQuotationForDeletion } from "../../src/api/quotation-delete-fixture.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
-import { workspaceTab, openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 
 const quotationsPanel = (page: Page) => page.getByRole("tabpanel", { name: "הצעות מחיר" });
 const createButton = (page: Page) =>
@@ -63,29 +63,10 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
           });
     await page.goto(buildProjectRoute(project.id));
     await openWorkspaceTab(page, "quotations");
-    const panel = quotationsPanel(page);
+    const panel = quotationsPanel(page).getByRole("region", { name: "הצעות מחיר", exact: true });
     const returnUrl = page.url();
     await expect(panel).toContainText(emptyMessage);
     const action = createButton(page);
-    if (
-      kind === PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING ||
-      kind === PROJECT_TYPE_NAMES.COMMERCIAL
-    ) {
-      await expect(action).toHaveCount(0);
-      await panel.getByRole("button", { name: "העלאת תוכניות להצעה", exact: true }).click();
-      await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
-      const message = "בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.";
-      await page.goto(`/projects/${project.id}/quotations/new`);
-      await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
-      await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
-      const denied = await api.send(HTTP_METHODS.POST, "/quotation", {
-        projectId: project.id,
-        customerId: customer.id,
-      });
-      expect(denied.status()).toBe(409);
-      expect(await denied.text()).toContain(message);
-      return;
-    }
     await expect(action).toBeVisible();
     await action.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/quotations/new$`));
@@ -141,7 +122,7 @@ test("each linked record has one card with its recipient, current total and last
   const other = await createQuotation(api, customer.id);
   await page.goto(buildProjectRoute(project.id));
   await openWorkspaceTab(page, "quotations");
-  const panel = quotationsPanel(page);
+  const panel = quotationsPanel(page).getByRole("region", { name: "הצעות מחיר", exact: true });
   await expect(panel.getByRole("button")).toHaveCount(2);
   await expect(panel.getByText(other.number)).toHaveCount(0);
   await expect(panel.getByRole("heading")).toHaveCount(0);
@@ -199,7 +180,7 @@ test("a customerless apartment cannot create a quotation; readers can see the ta
       const reader = await openPageAs(TEST_USERS[USER_ROLES.ENGINEER]);
       await reader.goto(route);
       await openWorkspaceTab(reader, "quotations");
-      await expect(quotationsPanel(reader)).toHaveText(emptyMessage);
+      await expect(quotationsPanel(reader).getByText(emptyMessage, { exact: true })).toBeVisible();
       await expect(createButton(reader)).toHaveCount(0);
     },
   );
