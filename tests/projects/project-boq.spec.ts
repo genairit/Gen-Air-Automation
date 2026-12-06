@@ -415,3 +415,64 @@ test("procurement manager opens the purchase bill editor and the purchasing work
     true,
   );
 });
+
+test("purchase bill requires whole equipment counts and previews Hebrew units for counts and measurements", async ({
+  api,
+  page,
+}) => {
+  const project = await seedStandaloneProject(api, await seedCustomer(api));
+  const equipment = await createMaterial(api);
+  const pipe = await createMaterial(api, MATERIAL_UNIT.METRE);
+  const line = {
+    id: null,
+    systemTitle: "קומת קרקע",
+    componentTitle: "מזגן",
+    estimatedUnitCost: "20",
+    notes: "",
+  };
+  const linesPath = `${boqPath(project.id)}/lines`;
+  const fractionalCount = await api.send(HTTP_METHODS.PUT, linesPath, {
+    expectedRevision: 0,
+    lines: [{ ...line, materialId: equipment.id, requiredQuantity: "1.0001" }],
+  });
+  expect(fractionalCount.status()).toBe(400);
+  expect(await readRecord(fractionalCount)).toMatchObject({
+    message: expect.stringContaining("מספר שלם"),
+  });
+  const initial = await api.send(HTTP_METHODS.PUT, linesPath, {
+    expectedRevision: 0,
+    lines: [
+      { ...line, materialId: equipment.id, requiredQuantity: "1" },
+      { ...line, materialId: pipe.id, requiredQuantity: "2.5" },
+    ],
+  });
+  expect(initial.status()).toBe(200);
+
+  await page.setViewportSize({ width: 1680, height: 1000 });
+  await page.goto(`/project-boqs/${project.id}`);
+  const preview = page.getByRole("article", { name: "תצוגה מקדימה של כתב הרכש" });
+  const equipmentRow = preview.getByRole("row").filter({ hasText: equipment.code });
+  const pipeRow = preview.getByRole("row").filter({ hasText: pipe.code });
+  await expect(equipmentRow.getByRole("cell", { name: "1 יחידה", exact: true })).toBeVisible();
+  await expect(pipeRow.getByRole("cell", { name: "2.5 מ׳", exact: true })).toBeVisible();
+
+  const editor = page.getByRole("table", { name: "עריכת שורות כתב הרכש" });
+  const equipmentQuantity = editor.getByRole("spinbutton", { name: "כמות יחידה", exact: true });
+  const pipeQuantity = editor.getByRole("spinbutton", { name: "כמות מ׳", exact: true });
+  const save = page.getByRole("button", { name: "שמירה", exact: true });
+  await equipmentQuantity.fill("1.0001");
+  await expect(
+    editor.getByText("יש להזין מספר שלם ליחידות ולערכות", { exact: true }),
+  ).toBeVisible();
+  await expect(equipmentRow).not.toContainText("1.0001");
+  await expect(save).toBeDisabled();
+
+  await equipmentQuantity.fill("2");
+  await pipeQuantity.fill("3.75");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByText("כל השינויים נשמרו", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(equipmentRow.getByRole("cell", { name: "2 יחידה", exact: true })).toBeVisible();
+  await expect(pipeRow.getByRole("cell", { name: "3.75 מ׳", exact: true })).toBeVisible();
+});
