@@ -3,6 +3,7 @@ import {
   seedCustomer,
   seedApartment,
   seedStandaloneProject,
+  buildStandaloneProjectInput,
 } from "../../src/api/seed-data.ts";
 
 import { devices } from "@playwright/test";
@@ -318,4 +319,28 @@ test("a board card changes stage while preserving the waiting-reason requirement
   await expect(stage(wait)).toBeVisible();
   expect((await api.getProject(project.id)).stage.name).toBe(wait);
   await expect(page).toHaveURL(ROUTES.BOARD);
+});
+
+test("sort project board names naturally without clearing the active search", async ({
+  api,
+  page,
+}) => {
+  const customer = await seedCustomer(api);
+  const input = await buildStandaloneProjectInput(api, customer);
+  for (const suffix of ["10", "2", "1"])
+    await api.createProject({ ...input, name: `${input.name} ${suffix}` });
+  const board = createBoardPage(page);
+  await board.goto();
+  await board.searchBox.fill(input.name);
+  const sort = page.getByRole("combobox", { name: "מיון תיקים" });
+  const links = board.card.getByRole("link").filter({ hasText: input.name });
+  for (const [label, order] of [
+    ["שם התיק (א–ת)", ["1", "2", "10"]],
+    ["שם התיק (ת–א)", ["10", "2", "1"]],
+  ] as const) {
+    await sort.click();
+    await page.getByRole("option", { name: label }).click();
+    await expect(links).toHaveText(order.map(suffix => `${input.name} ${suffix}`));
+    await expect(board.searchBox).toHaveValue(input.name);
+  }
 });
