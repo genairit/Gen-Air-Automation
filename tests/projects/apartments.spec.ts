@@ -195,7 +195,7 @@ for (const viewport of [
     for (let i = 1; i <= 24; i++) {
       await api.createApartment(building.id, {
         customerId: customer.id,
-        customerApartment: String(i),
+        customerApartment: createApartmentNumber(),
         customerFloor: 1,
       });
     }
