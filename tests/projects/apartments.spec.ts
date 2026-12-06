@@ -203,7 +203,7 @@ for (const viewport of [
     await createProjectPage(page).goto(building.id);
     await openWorkspaceTab(page, "apartments");
     const panel = page.getByRole("tabpanel", { name: "דירות", exact: true });
-    const viewportElement = panel.locator("[data-apartment-scroll-region]");
+    const viewportElement = panel.locator('[data-app-scroll-region="apartment-rows"]');
     const sort = page.getByRole("combobox", { name: "מיון דירות" });
     await expect(sort).toBeInViewport();
     await expect
