@@ -140,7 +140,7 @@ test("returning from an apartment restores the building list search and stage fi
   await expect(projectPage.findApartmentRow(apartment.name)).toBeVisible();
 });
 
-test("sort building apartments by name in both directions while keeping search and stage", async ({
+test("default building apartments to name ascending and retain an explicit sort with filters", async ({
   api,
   page,
 }) => {
@@ -161,12 +161,16 @@ test("sort building apartments by name in both directions while keeping search a
   await page.setViewportSize({ width: 1440, height: 920 });
   await ui.goto(building.id);
   await openWorkspaceTab(page, "apartments");
-  await ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED).click();
-  await ui.apartmentSearch.fill("דירה");
   const sort = page.getByRole("combobox", { name: "מיון דירות" });
   const names = page.getByText(/^דירה (1|2|10)$/);
-  await expect(names).toHaveCount(3);
+  await expect(names).toHaveText(["דירה 1", "דירה 2", "דירה 10"]);
+  await expect(sort).toHaveText("שם הדירה (א–ת)");
+  await expect(page).not.toHaveURL(/apartmentSort/);
+
+  await ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED).click();
+  await ui.apartmentSearch.fill("דירה");
   for (const [label, order, value] of [
+    ["שם הדירה (ת–א)", ["דירה 10", "דירה 2", "דירה 1"], "desc"],
     ["שם הדירה (א–ת)", ["דירה 1", "דירה 2", "דירה 10"], "asc"],
     ["שם הדירה (ת–א)", ["דירה 10", "דירה 2", "דירה 1"], "desc"],
   ] as const) {
