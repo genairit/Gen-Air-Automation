@@ -28,9 +28,9 @@ import { createQuotationPage } from "../../src/pages/quotation.page.ts";
 import { PERMISSIONS } from "../../src/constants/permission.constant.ts";
 import { PROJECT_TYPE_NAMES } from "../../src/constants/domain.constant.ts";
 import { withRolePermissions } from "../../src/environment/role-permissions.ts";
+import { openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 import { seedQuotationForDeletion } from "../../src/api/quotation-delete-fixture.ts";
 import { createTestDatabaseClient } from "../../src/environment/test-database-client.ts";
-import { workspaceTab, openWorkspaceTab } from "../../src/pages/project-workspace.component.ts";
 
 const quotationsPanel = (page: Page) => page.getByRole("tabpanel", { name: "הצעות מחיר" });
 const createButton = (page: Page) =>
@@ -67,25 +67,6 @@ for (const kind of [...Object.values(PROJECT_TYPE_NAMES), "apartment"] as const)
     const returnUrl = page.url();
     await expect(panel).toContainText(emptyMessage);
     const action = createButton(page);
-    if (
-      kind === PROJECT_TYPE_NAMES.RESIDENTIAL_BUILDING ||
-      kind === PROJECT_TYPE_NAMES.COMMERCIAL
-    ) {
-      await expect(action).toHaveCount(0);
-      await panel.getByRole("button", { name: "העלאת תוכניות להצעה", exact: true }).click();
-      await expect(workspaceTab(page, "files")).toHaveAttribute("aria-selected", "true");
-      const message = "בתיק זה הצעת המחיר נוצרת אוטומטית מהתוכניות האדריכליות.";
-      await page.goto(`/projects/${project.id}/quotations/new`);
-      await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
-      await expect(page.getByRole("button", { name: "יצירת הצעה", exact: true })).toHaveCount(0);
-      const denied = await api.send(HTTP_METHODS.POST, "/quotation", {
-        projectId: project.id,
-        customerId: customer.id,
-      });
-      expect(denied.status()).toBe(409);
-      expect(await denied.text()).toContain(message);
-      return;
-    }
     await expect(action).toBeVisible();
     await action.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/quotations/new$`));
