@@ -1,3 +1,8 @@
+import {
+  openWorkspaceTab,
+  projectDetailsDialog,
+} from "../../src/pages/project-workspace.component.ts";
+
 import { test, expect } from "../../src/fixtures/test.fixture.ts";
 import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
@@ -5,15 +10,11 @@ import { findCardByTitle } from "../../src/pages/card.component.ts";
 import { PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
+import { formatApartmentName } from "../../src/utilities/apartment.utility.ts";
 import { readTabCount, expectTabSelected } from "../../src/pages/tab.component.ts";
 import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-data.ts";
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
-import { formatBuildingLink, formatApartmentName } from "../../src/utilities/apartment.utility.ts";
-import {
-  openWorkspaceTab,
-  projectDetailsDialog,
-} from "../../src/pages/project-workspace.component.ts";
 
 const NEW_APARTMENT = {
   floor: "4",
@@ -58,7 +59,7 @@ test("an apartment page shows its team and the values inherited from the buildin
   await openWorkspaceTab(page, "people");
   await expect(findCardByTitle(page, PROJECT_PAGE_COPY.TEAM_TITLE)).toBeVisible();
   await expect(page.getByText(SEED_VALUES.CUSTOMER_CONTACT_NAME, { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: formatBuildingLink(building.name) })).toBeVisible();
+  await expect(page.getByRole("link", { name: /חזרה לבניין$/ })).toBeVisible();
 });
 
 test("change an apartment stage independently of its building", async ({ page, api }) => {
@@ -129,7 +130,7 @@ test("returning from an apartment restores the building list search and stage fi
   await projectPage.findApartmentRow(apartment.name).getByText(apartment.name).click();
 
   await expect(page).toHaveURL(buildApartmentRoute(building.id, apartment.id));
-  await page.getByRole("link", { name: formatBuildingLink(building.name) }).click();
+  await page.getByRole("link", { name: /חזרה לבניין$/ }).click();
   await expect(page.getByRole("tab", { name: "דירות", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -137,4 +138,45 @@ test("returning from an apartment restores the building list search and stage fi
   await expect(projectPage.apartmentSearch).toHaveValue(apartment.name);
   await expectTabSelected(projectPage.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED));
   await expect(projectPage.findApartmentRow(apartment.name)).toBeVisible();
+});
+
+test("sort building apartments by name in both directions while keeping search and stage", async ({
+  api,
+  page,
+}) => {
+  const building = await seedBuilding(api, await seedCustomer(api));
+  const customer = await seedCustomer(api);
+  for (const [number, floor] of [
+    ["10", 1],
+    ["2", 3],
+    ["1", 2],
+  ] as const) {
+    await api.createApartment(building.id, {
+      customerId: customer.id,
+      customerFloor: floor,
+      customerApartment: number,
+    });
+  }
+  const ui = createProjectPage(page);
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await ui.goto(building.id);
+  await openWorkspaceTab(page, "apartments");
+  await ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED).click();
+  await ui.apartmentSearch.fill("דירה");
+  const sort = page.getByRole("combobox", { name: "מיון דירות" });
+  const names = page.getByText(/^דירה (1|2|10)$/);
+  await expect(names).toHaveCount(3);
+  for (const [label, order, value] of [
+    ["שם הדירה (א–ת)", ["דירה 1", "דירה 2", "דירה 10"], "asc"],
+    ["שם הדירה (ת–א)", ["דירה 10", "דירה 2", "דירה 1"], "desc"],
+  ] as const) {
+    await sort.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await expect(names).toHaveText([...order]);
+    await expect(page).toHaveURL(new RegExp(`apartmentSort=${value}`));
+  }
+  await page.reload();
+  await expect(names).toHaveText(["דירה 10", "דירה 2", "דירה 1"]);
+  await expect(ui.apartmentSearch).toHaveValue("דירה");
+  await expectTabSelected(ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED));
 });

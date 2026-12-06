@@ -160,14 +160,6 @@ const chooseOption = async (page: Page, field: Locator, name: string): Promise<v
   await page.getByRole("listbox").getByRole("option", { name, exact: true }).click();
 };
 
-const uploadPlan = (
-  container: Page | Locator,
-  name: string,
-  mimeType: string,
-  bytes: Buffer,
-): Promise<void> =>
-  container.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: bytes });
-
 test("One click opens one project draft from the overview with an editable document preview", async ({
   api: adminApi,
   apiAs,
@@ -556,6 +548,7 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
 }, testInfo) => {
   const item = await createCatalogueFixture({ price: "25.0000" });
   const sourcePlan = "qa-source.pdf";
+  const secondPlan = "qa-detail.pdf";
   const area = "חדר מלון";
   const provenance = "QA FLOOR 2";
   const estimateName = "אומדן לפרויקט לבדיקות";
@@ -570,7 +563,14 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
   const { id } = jenny;
   await jenny.dialog.getByRole("button", { name: "המשך לתוכניות" }).click();
   await expect(jenny.dialog.getByText(PLANS_PROMPT)).toBeVisible();
-  await uploadPlan(jenny.dialog, sourcePlan, "application/pdf", JENNY_DRIVE_PDF);
+  await jenny.dialog.locator('input[type="file"]').setInputFiles(
+    [sourcePlan, secondPlan].map(name => ({
+      name,
+      mimeType: "application/pdf",
+      buffer: JENNY_DRIVE_PDF,
+    })),
+  );
+  await expect(jenny.dialog.getByRole("button", { name: secondPlan })).toBeVisible();
   await expect(jenny.dialog.getByRole("button", { name: sourcePlan })).toBeVisible();
 
   await page.keyboard.press("Escape");
@@ -628,7 +628,7 @@ test("Jenny resumes a project’s RTL mobile draft with uploaded plans, repeatab
     scope: "hvac_ventilation",
     areas: [expect.objectContaining({ lines: [expect.objectContaining({ source: provenance })] })],
     setupStep: "complete",
-    plans: [expect.objectContaining({ name: sourcePlan, marked: false })],
+    plans: [sourcePlan, secondPlan].map(name => expect.objectContaining({ name, marked: false })),
     lines: [expect.objectContaining({ quantity: "6.0000", unitPrice: "25.0000", total: "150.00" })],
   });
 });
