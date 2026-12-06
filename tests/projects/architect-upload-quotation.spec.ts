@@ -192,7 +192,7 @@ test("uploading plans is passive and Jenny explicitly starts one draft from mult
     { times: 1 },
   );
   await create.click();
-  await expect(panel.getByText("נסו שוב", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("נסו שוב");
   await expect(panel.getByRole("checkbox", { name: plan.name })).toBeChecked();
   await create.click();
 
