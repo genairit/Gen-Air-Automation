@@ -89,9 +89,9 @@ async function measuredPlan(api: TGenAirApi) {
 }
 const architectJenny = (page: Page) => page.getByRole("dialog", { name: "ג׳ני", exact: true });
 const trackQuotation = (page: Page) =>
-  page.getByRole("button", { name: "כתב כמויות והצעה עם ג׳ני", exact: true });
+  page.getByRole("button", { name: "כתב כמויות עם ג׳ני", exact: true });
 const analysisRegion = (page: Page) =>
-  page.getByRole("region", { name: "הצעה אוטומטית מהתוכניות", exact: true });
+  page.getByRole("region", { name: "כתב כמויות מהתוכניות", exact: true });
 
 const plan = {
   name: "תוכנית אדריכלית.pdf",
@@ -137,12 +137,34 @@ const generate = async (api: TGenAirApi, projectId: string, folderId: string, fi
   expect(response.status()).toBe(204);
 };
 
+const estimateById = async (api: TGenAirApi, id: unknown) => {
+  expect(typeof id).toBe("string");
+  const response = await api.send(HTTP_METHODS.GET, `/engineering-estimates/${id}`);
+  expect(response.status()).toBe(200);
+  return readResponseRecord(response);
+};
+const approveEstimate = (api: TGenAirApi, estimate: Record<string, unknown>) =>
+  api.send(HTTP_METHODS.POST, `/engineering-estimates/${estimate.id}/approve`, {
+    version: estimate.version,
+  });
+const approveAndReadQuote = async (api: TGenAirApi, estimate: Record<string, unknown>) => {
+  const approved = await approveEstimate(api, estimate);
+  expect(approved.status(), await approved.text()).toBe(200);
+  const result = await readResponseRecord(approved);
+  expect(result).toMatchObject({ status: "approved", quotationId: expect.any(String) });
+  const quote = await api.send(HTTP_METHODS.GET, `/quotation/${result.quotationId}`);
+  expect(quote.ok()).toBe(true);
+  return readResponseRecord(quote);
+};
+const noQuotes = async (api: TGenAirApi, id: string) =>
+  expect((await listQuotations(api, id)).items).toEqual([]);
+
 const startWithJenny = async (page: Page, files: typeof plan | (typeof plan)[]) => {
   await openWorkspaceTab(page, "files");
   await trackQuotation(page).click();
   const panel = architectJenny(page);
   await panel.locator("input[type=file]").setInputFiles(files);
-  await panel.getByRole("button", { name: "יצירת כתב כמויות והצעת מחיר", exact: true }).click();
+  await panel.getByRole("button", { name: "יצירת כתב כמויות", exact: true }).click();
 };
 
 test("uploading plans is passive and Jenny explicitly starts one draft from multiple files", async ({
@@ -180,7 +202,7 @@ test("uploading plans is passive and Jenny explicitly starts one draft from mult
   await expect(panel.getByRole("checkbox", { name: plan.name })).toBeChecked();
   await expect(panel.getByRole("checkbox", { name: supplementaryImage.name })).toBeChecked();
   expect((await listQuotations(api, project.id)).items).toEqual([]);
-  const create = panel.getByRole("button", { name: "יצירת כתב כמויות והצעת מחיר", exact: true });
+  const create = panel.getByRole("button", { name: "יצירת כתב כמויות", exact: true });
   await page.route(
     "**/architect-draft/retry",
     route =>
@@ -197,9 +219,9 @@ test("uploading plans is passive and Jenny explicitly starts one draft from mult
   await create.click();
 
   await expect(
-    architectJenny(page).getByRole("link", { name: "פתיחת טיוטת הצעת המחיר", exact: true }),
+    architectJenny(page).getByRole("link", { name: "פתיחת כתב הכמויות", exact: true }),
   ).toBeVisible();
-  expect((await listQuotations(api, project.id)).items).toHaveLength(1);
+  await noQuotes(api, project.id);
 });
 
 test("uploaded commercial PDF is queued, analyzed and priced once using its quotation rules", async ({
@@ -228,15 +250,15 @@ test("uploaded commercial PDF is queued, analyzed and priced once using its quot
   await generate(api, project.id, folder.id, sourceId);
   const initial = await readResponseRecord(await api.send(HTTP_METHODS.GET, statusPath));
   expect(["queued", "running"]).toContain(initial.state);
-  expect(initial.quotationId).toEqual(expect.any(String));
-  const quoteId = initial.quotationId as string;
+  expect(initial.quotationId).toBeNull();
+  await noQuotes(api, project.id);
   await page.goto(buildProjectRoute(project.id) + "?tab=files");
   await expect(analysisRegion(page)).toBeHidden();
   await trackQuotation(page).click();
   const statusView = architectJenny(page).getByRole("region", {
-    name: "הצעה אוטומטית מהתוכניות",
+    name: "כתב כמויות מהתוכניות",
   });
-  await expect(statusView.getByRole("status")).toHaveText("טיוטת הצעת המחיר מוכנה", {
+  await expect(statusView.getByRole("status")).toHaveText("כתב הכמויות מוכן לבדיקה", {
     timeout: 35000,
   });
   const receipt = JSON.parse(await readFile(architectReceiptPath(expected.receiptId), "utf8"));
@@ -245,8 +267,26 @@ test("uploaded commercial PDF is queued, analyzed and priced once using its quot
     sha256: createHash("sha256").update(buffer).digest("hex"),
   });
   const result = await readResponseRecord(await api.send(HTTP_METHODS.GET, statusPath));
-  expect(result).toMatchObject({ state: "ready", quotationId: quoteId, questions: [] });
-  const quote = await readResponseRecord(await api.send(HTTP_METHODS.GET, `/quotation/${quoteId}`));
+  expect(result).toMatchObject({
+    state: "ready",
+    quotationId: null,
+    estimateId: expect.any(String),
+    questions: [],
+  });
+  await noQuotes(api, project.id);
+  const estimate = await estimateById(api, result.estimateId);
+  const engineer = await apiAs(TEST_USERS[USER_ROLES.ENGINEER]);
+  expect((await approveEstimate(engineer, estimate)).status()).toBe(403);
+  await noQuotes(api, project.id);
+  const lead = await apiAs(TEST_USERS[USER_ROLES.ENGINEERING_LEAD]);
+  const [first, second] = await Promise.all([
+    approveAndReadQuote(lead, estimate),
+    approveAndReadQuote(lead, estimate),
+  ]);
+  const quote = first;
+  const quoteId = quote.id as string;
+  expect(second.id).toBe(quoteId);
+  expect((await listQuotations(api, project.id)).items.map(item => item.id)).toEqual([quoteId]);
   const sections = readRecordRows(quote, "sections");
   expect(sections).toHaveLength(1);
   const items = readRecordRows(sections[0], "items");
@@ -325,7 +365,13 @@ test("uploaded commercial PDF is queued, analyzed and priced once using its quot
   );
   expect(Number((latest.totals as { subtotal: string }).subtotal)).toBe(expected.total);
   expect((await listQuotations(api, project.id)).items.map(item => item.id)).toEqual([quoteId]);
-  await statusView.getByRole("link", { name: "פתיחת טיוטת הצעת המחיר" }).click();
+  await page.reload();
+  await trackQuotation(page).click();
+  await architectJenny(page)
+    .getByRole("link", { name: /פתיחת כתב הכמויות/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "פתיחת הצעת המחיר המקושרת", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/quotations/${quoteId}$`));
 });
 
@@ -352,20 +398,23 @@ test("a revised residential plan preserves the estimator's edited draft without 
     api
       .send(HTTP_METHODS.GET, `/quotation/project/${building.id}/architect-analysis`)
       .then(readResponseRecord);
-  await upload(plan.buffer);
-  await expect
-    .poll(async () => (await analysis()).state, { timeout: 35000 })
-    .toBe("needs_information");
+  await upload(residentialPlanPdf(randomUUID(), "priced"));
+  await expect.poll(async () => (await analysis()).state, { timeout: 35000 }).toBe("ready");
+  await noQuotes(api, building.id);
+  const first = await estimateById(api, (await analysis()).estimateId);
+  const approved = await approveAndReadQuote(api, first);
   const {
     items: [draft],
   } = await listQuotations(api, building.id);
+  expect(draft.id).toBe(approved.id);
   const edited = await saveQuotation(api, draft.id, {
     ...quotationWrite(draft),
     internalNotes: "הערות התמחור נשמרו על ידי המהנדס",
   });
   await upload(residentialPlanPdf(randomUUID(), "priced"));
-  await expect.poll(async () => (await analysis()).state, { timeout: 35000 }).toBe("edited");
-  expect((await analysis()).quotationId).toBe(edited.id);
+  await expect.poll(async () => (await analysis()).state, { timeout: 35000 }).toBe("ready");
+  const updated = await analysis();
+  expect(updated.estimateId).not.toBe(first.id);
   expect((await listQuotations(api, building.id)).items).toEqual([
     expect.objectContaining({
       id: edited.id,
@@ -407,16 +456,14 @@ for (const [scenario, question] of [
     });
     await expect(panel.getByRole("listitem").filter({ hasText: question }).first()).toBeVisible();
     await expect(panel.getByRole("button", { name: "קריאה מחדש", exact: true })).toBeEnabled();
-    const { items } = await listQuotations(api, project.id);
-    expect(items).toHaveLength(1);
-    const quote = await readResponseRecord(
-      await api.send(HTTP_METHODS.GET, `/quotation/${items[0].id}`),
+    await noQuotes(api, project.id);
+    const status = await readResponseRecord(
+      await api.send(HTTP_METHODS.GET, `/quotation/project/${project.id}/architect-analysis`),
     );
-    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(0);
-    const lines = readRecordRows(quote, "sections").flatMap(section =>
-      readRecordRows(section, "items"),
-    );
-    expect(lines).toHaveLength(0);
+    const estimate = await estimateById(api, status.estimateId);
+    expect(estimate).toMatchObject({ status: "draft", quotationId: null });
+    expect((await approveEstimate(api, estimate)).status()).toBe(409);
+    await noQuotes(api, project.id);
     if (scenario === "missing-price") {
       const response = await api.send(
         HTTP_METHODS.GET,
@@ -471,24 +518,9 @@ test("direct Drive plans generate distinct alternative drafts and respect the es
   await page.goto(buildProjectRoute(project.id) + "?tab=files");
   await trackQuotation(page).click();
   const panel = architectJenny(page);
-  const optionLinks = panel.getByRole("link", { name: /פתיחת טיוטת הצעת המחיר · חלופה/ });
+  const optionLinks = panel.getByRole("link", { name: /פתיחת כתב הכמויות · חלופה/ });
   await expect(optionLinks).toHaveCount(2);
-  const ids = [];
-  for (const [label, total] of [
-    ["חלופה א", 1800],
-    ["חלופה ב", 2700],
-  ] as const) {
-    const href = await panel
-      .getByRole("link", { name: `פתיחת טיוטת הצעת המחיר · ${label}`, exact: true })
-      .getAttribute("href");
-    if (!href) throw new Error("Missing quote link");
-    const id = href.split("/").at(-1);
-    ids.push(id);
-    const quote = await readResponseRecord(await api.send(HTTP_METHODS.GET, `/quotation/${id}`));
-    expect(quote.status).toBe(QUOTATION.STATUS.DRAFT);
-    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(total);
-  }
-  expect(new Set(ids).size).toBe(2);
+  await noQuotes(api, project.id);
   const edit = panel.getByRole("button", { name: "רשימת גיליונות צפויה", exact: true });
   await edit.click();
   await panel.getByPlaceholder("M-04 | 2").fill("M-04 | 2\nM-08 | 1");
@@ -501,12 +533,31 @@ test("direct Drive plans generate distinct alternative drafts and respect the es
   await expect(panel.getByPlaceholder("M-04 | 2")).toHaveValue("M-04 | 2\nM-08 | 1");
   await panel.getByPlaceholder("M-04 | 2").fill("M-04 | 2");
   await panel.getByRole("button", { name: "שמירת הרשימה", exact: true }).click();
-  await expect(analysisRegion(page).getByRole("status")).toHaveText("טיוטת הצעת המחיר מוכנה", {
+  await expect(analysisRegion(page).getByRole("status")).toHaveText("כתב הכמויות מוכן לבדיקה", {
     timeout: 35000,
   });
-  expect((await listQuotations(api, project.id)).items.map(item => item.id).sort()).toEqual(
-    ids.sort(),
-  );
+  await noQuotes(api, project.id);
+  const ids: string[] = [];
+  for (const [label, total] of [
+    ["חלופה א", 1800],
+    ["חלופה ב", 2700],
+  ] as const) {
+    const href = await panel
+      .getByRole("link", { name: `פתיחת כתב הכמויות · ${label}`, exact: true })
+      .getAttribute("href");
+    if (!href) throw new Error("Missing estimate link");
+    const id = new URL(href, URLS.FRONTEND).searchParams.get("estimate");
+    const estimate = await estimateById(api, id);
+    expect(estimate.quotationId).toBeNull();
+    const quote = await approveAndReadQuote(api, estimate);
+    expect(quote.status).toBe(QUOTATION.STATUS.DRAFT);
+    expect(Number((quote.totals as { subtotal: string }).subtotal)).toBe(total);
+    ids.push(quote.id as string);
+    expect((await listQuotations(api, project.id)).items.map(item => item.id).sort()).toEqual(
+      [...ids].sort(),
+    );
+  }
+  expect(new Set(ids).size).toBe(2);
   await rm(join(AUTOMATION_DIRECTORIES.DATABASE, "fake-drive", file.id));
   expect((await status()).state).toBe("ready");
 });
@@ -557,9 +608,8 @@ test("edited saved catalogue rates determine new building and commercial drafts"
         await api.send(HTTP_METHODS.GET, `/quotation/project/${project.id}/architect-analysis`),
       );
     await expect.poll(async () => (await status()).state, { timeout: 35000 }).toBe("ready");
-    return readResponseRecord(
-      await api.send(HTTP_METHODS.GET, `/quotation/${(await status()).quotationId}`),
-    );
+    await noQuotes(api, project.id);
+    return approveAndReadQuote(api, await estimateById(api, (await status()).estimateId));
   };
   expect(Number(installation.price)).toBe(7500);
   try {
@@ -594,7 +644,7 @@ const residentialDraft = async (api: TGenAirApi, page: Page, scenario: "priced" 
   const panel = architectJenny(page);
   await expect(panel).toBeVisible();
   await expect(analysisRegion(page).getByRole("status")).toHaveText(
-    scenario === "priced" ? "טיוטת הצעת המחיר מוכנה" : "חסר מידע בחומר האדריכל",
+    scenario === "priced" ? "כתב הכמויות מוכן לבדיקה" : "חסר מידע בחומר האדריכל",
     { timeout: 35000 },
   );
   const receipt = JSON.parse(await readFile(architectReceiptPath(receiptId), "utf8"));
@@ -613,15 +663,10 @@ const residentialDraft = async (api: TGenAirApi, page: Page, scenario: "priced" 
     status: "draft",
   });
   expect(readRecordRows(boq, "lines").length).toBeGreaterThan(0);
-  const quote = await readResponseRecord(
-    await api.send(HTTP_METHODS.GET, `/quotation/${status.quotationId}`),
-  );
-  expect(quote.status).toBe(QUOTATION.STATUS.DRAFT);
-  expect((await listQuotations(api, building.id)).items.map(item => item.id)).toEqual([quote.id]);
-  const lines = readRecordRows(quote, "sections").flatMap(section =>
-    readRecordRows(section, "items"),
-  );
-  return { panel, status, quote, lines };
+  await noQuotes(api, building.id);
+  expect(status.quotationId).toBeNull();
+  expect(boq.quotationId).toBeNull();
+  return { panel, status, boq, building, lines: readRecordRows(boq, "lines") };
 };
 
 const quotedQuantity = (lines: Record<string, unknown>[], sku: string) =>
@@ -644,7 +689,7 @@ test("a residential building plan becomes a catalogue-priced draft with each apa
   const [wall, remote, condenser] = await Promise.all(
     ["WA-12300", "RC-01", "MU-01"].map(sku => savedItem(api, sku)),
   );
-  const { panel, status, quote, lines } = await residentialDraft(api, page, "priced");
+  const { panel, status, boq, building, lines } = await residentialDraft(api, page, "priced");
   expect(status).toMatchObject({ state: "ready", questions: [] });
   expect(status.commercialCosting).toBe(false);
   await expect(panel.getByRole("listitem")).toHaveCount(0);
@@ -660,15 +705,21 @@ test("a residential building plan becomes a catalogue-priced draft with each apa
     const line = lines.find(entry => entry.sku === item.sku);
     expect(line).toMatchObject({ catalogueItemId: item.id });
     expect(Number(line?.quantity)).toBe(quantity);
-    expect(Number(line?.quotedPrice)).toBe(Number(item.price));
+    expect(Number(line?.unitPrice)).toBe(Number(item.price));
   }
-  expect(Number((quote.totals as { subtotal: string }).subtotal)).toBeCloseTo(
+  expect(Number(boq.subtotal)).toBeCloseTo(
     expected.reduce((sum, { item, quantity }) => sum + quantity * Number(item.price), 0),
     2,
   );
 
-  await panel.getByRole("link", { name: "פתיחת טיוטת הצעת המחיר", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/quotations/${status.quotationId}$`));
+  await panel.getByRole("link", { name: "פתיחת כתב הכמויות", exact: true }).click();
+  await noQuotes(api, building.id);
+  await page.getByRole("button", { name: "אישור כתב הכמויות", exact: true }).click();
+  await page.getByRole("link", { name: "פתיחת הצעת המחיר המקושרת", exact: true }).click();
+  const {
+    items: [quote],
+  } = await listQuotations(api, building.id);
+  await expect(page).toHaveURL(new RegExp(`/quotations/${quote.id}$`));
   await expectDraftItem(page, "מזגן עילי 12,300 BTU", 2 * apartments);
   await expectDraftItem(page, "שלט רחוק אלחוטי", 2 * apartments);
   await expectDraftItem(page, "מעבה מולטי לשני מזגנים – ציוד + התקנה", apartments);
@@ -682,7 +733,7 @@ test("a residential plan with unidentified units still creates a partial draft w
   const [wall, remote, condenser, branch] = await Promise.all(
     ["WA-12300", "RC-01", "EQ-LG200", "BR-01"].map(sku => savedItem(api, sku)),
   );
-  const { panel, status, quote, lines } = await residentialDraft(api, page, "partial");
+  const { panel, status, boq, building, lines } = await residentialDraft(api, page, "partial");
   const question = (unit: string, evidence: string) =>
     expect.stringMatching(
       new RegExp(
@@ -714,7 +765,7 @@ test("a residential plan with unidentified units still creates a partial draft w
   for (const placeholder of placeholders) {
     expect(placeholder.sku).toBe("000");
     expect(Number(placeholder.quantity)).toBe(apartments);
-    expect(Number(placeholder.quotedPrice)).toBe(0);
+    expect(Number(placeholder.unitPrice)).toBe(0);
   }
   const indoorUnits = quotedQuantity(lines, wall.sku) + quotedQuantity(lines, "000");
   expect(indoorUnits).toBe(4 * apartments);
@@ -729,22 +780,15 @@ test("a residential plan with unidentified units still creates a partial draft w
     const matching = lines.filter(line => line.sku === item.sku);
     expect(matching).toEqual([expect.objectContaining({ catalogueItemId: item.id })]);
     expect(Number(matching[0].quantity)).toBe(quantity);
-    expect(Number(matching[0].quotedPrice)).toBe(Number(item.price));
+    expect(Number(matching[0].unitPrice)).toBe(Number(item.price));
   }
   expect(lines).toHaveLength(priced.length + placeholders.length);
-  expect(Number((quote.totals as { subtotal: string }).subtotal)).toBeCloseTo(
+  expect(Number(boq.subtotal)).toBeCloseTo(
     priced.reduce((sum, { item, quantity }) => sum + quantity * Number(item.price), 0),
     2,
   );
 
-  await panel.getByRole("link", { name: "פתיחת טיוטת הצעת המחיר", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/quotations/${status.quotationId}$`));
-  for (const description of placeholderDescriptions) {
-    const row = await expectDraftItem(page, description, apartments);
-    await expect(row.getByText("בדקו מחיר יחידה", { exact: true })).toBeVisible();
-  }
-  await expectDraftItem(page, "מעבה LG ARUN200LLS5", apartments);
-  await expectDraftItem(page, "חנוכיית פיצול למעבה VRF (כולל התקנה)", apartments);
-  await expectDraftItem(page, "שלט רחוק אלחוטי", indoorUnits);
+  expect((await approveEstimate(api, boq)).status()).toBe(409);
+  await noQuotes(api, building.id);
   await page.screenshot({ path: info.outputPath("residential-partial-draft.png"), fullPage: true });
 });
