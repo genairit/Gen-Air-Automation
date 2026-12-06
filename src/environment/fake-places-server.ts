@@ -12,6 +12,7 @@ import { createLogger } from "../utilities/logger.utility.ts";
 import { FAKE_OPENAI_CHAT_PATH } from "../constants/jenny.constant.ts";
 import { answerArchitectAnalysis } from "./fake-architect-responses.ts";
 import type { IFakePlace } from "../interfaces/fake-place.interface.ts";
+import { answerBoqImport, isBoqImportRequest } from "./fake-boq-responses.ts";
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from "node:http";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -82,7 +83,10 @@ const answerAutocomplete = async (request: IncomingMessage, response: ServerResp
 
 const routeRequest = async (request: IncomingMessage, response: ServerResponse) => {
   if (request.method === "POST" && request.url === "/v1/responses") {
-    const result = await answerArchitectAnalysis(await json(request));
+    const body: unknown = await json(request);
+    const result = isBoqImportRequest(body)
+      ? answerBoqImport(body)
+      : await answerArchitectAnalysis(body);
     sendJson(response, HTTP_STATUS.OK, result);
     return;
   }
