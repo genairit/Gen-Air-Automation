@@ -180,3 +180,58 @@ test("sort building apartments by name in both directions while keeping search a
   await expect(ui.apartmentSearch).toHaveValue("דירה");
   await expectTabSelected(ui.statusTab(PROJECT_STATUS_NAMES.NOT_STARTED));
 });
+
+for (const viewport of [
+  { width: 1440, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`apartment rows scroll inside their own viewport at ${viewport.width}px`, async ({
+    api,
+    page,
+  }) => {
+    const customer = await seedCustomer(api);
+    const building = await seedBuilding(api, customer);
+    // A real overflowing list also verifies that scrolling is not dependent on fixture markup.
+    for (let i = 1; i <= 24; i++) {
+      await api.createApartment(building.id, {
+        customerId: customer.id,
+        customerApartment: createApartmentNumber(),
+        customerFloor: 1,
+      });
+    }
+    await page.setViewportSize(viewport);
+    await createProjectPage(page).goto(building.id);
+    await openWorkspaceTab(page, "apartments");
+    const panel = page.getByRole("tabpanel", { name: "דירות", exact: true });
+    const viewportElement = panel.locator('[data-app-scroll-region="apartment-rows"]');
+    const sort = page.getByRole("combobox", { name: "מיון דירות" });
+    await expect(sort).toBeInViewport();
+    if (viewport.width >= 1000) {
+      const gap = await panel.locator("[data-apartment-filters]").evaluate(el => {
+        const [first, second] = Array.from(el.children, item => item.getBoundingClientRect()).sort(
+          (a, b) => a.left - b.left,
+        );
+        return second.left - first.right;
+      });
+      expect(gap).toBeGreaterThanOrEqual(5);
+      expect(gap).toBeLessThanOrEqual(7);
+    }
+    await expect
+      .poll(() => viewportElement.evaluate(el => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(100);
+    const positions = () =>
+      viewportElement.evaluate(el => {
+        const positions = [window.scrollY];
+        for (let parent = el.parentElement; parent; parent = parent.parentElement)
+          positions.push(parent.scrollTop);
+        return positions;
+      });
+    const before = await positions();
+    await viewportElement.hover();
+    await page.mouse.wheel(0, 420);
+    await expect.poll(() => viewportElement.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    expect(await positions()).toEqual(before);
+    await expect(sort).toBeInViewport();
+    await expect(page.getByRole("tab", { name: "דירות", exact: true })).toBeInViewport();
+  });
+}
