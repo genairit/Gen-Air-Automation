@@ -163,7 +163,9 @@ const startWithJenny = async (page: Page, files: typeof plan | (typeof plan)[]) 
   await openWorkspaceTab(page, "files");
   await trackQuotation(page).click();
   const panel = architectJenny(page);
-  await panel.locator("input[type=file]").setInputFiles(files);
+  const picker = panel.locator("input[type=file]");
+  await expect(picker).toBeEnabled();
+  await picker.setInputFiles(files);
   await panel.getByRole("button", { name: "יצירת כתב כמויות", exact: true }).click();
 };
 
