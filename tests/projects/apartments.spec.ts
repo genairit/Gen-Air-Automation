@@ -8,15 +8,24 @@ import { SEED_VALUES } from "../../src/constants/seed.constant.ts";
 import { createProjectPage } from "../../src/pages/project.page.ts";
 import { findCardByTitle } from "../../src/pages/card.component.ts";
 import { findFieldByTitle } from "../../src/pages/field.component.ts";
+import { findMainContent } from "../../src/pages/layout.component.ts";
 import { USER_ROLES } from "../../src/constants/user-role.constant.ts";
 import { buildApartmentRoute } from "../../src/utilities/route.utility.ts";
+import { createUniqueName } from "../../src/utilities/test-data.utility.ts";
 import { getAuthStatePath } from "../../src/utilities/auth-state.utility.ts";
+import { PERMISSION_COPY } from "../../src/constants/permission.constant.ts";
 import { PROJECT_STATUS_NAMES } from "../../src/constants/domain.constant.ts";
 import { formatApartmentName } from "../../src/utilities/apartment.utility.ts";
+import { HTTP_METHODS, HTTP_STATUS } from "../../src/constants/http.constant.ts";
+import { selectRoleContact } from "../../src/pages/project-contact-roles.page.ts";
 import { readTabCount, expectTabSelected } from "../../src/pages/tab.component.ts";
-import { seedBuilding, seedCustomer, seedApartment } from "../../src/api/seed-data.ts";
 import { APARTMENT_COPY, PROJECT_PAGE_COPY } from "../../src/constants/copy.constant.ts";
 import { createApartmentNumber } from "../../src/utilities/apartment-fixture.utility.ts";
+import { APARTMENT_DESIGN_COPY } from "../../src/constants/apartment-design.constant.ts";
+import { PROJECT_CONSTRAINTS } from "../../src/constants/project-constraints.constant.ts";
+import { readRoleLinks, seedRoleContact } from "../../src/api/project-contact-roles.api.ts";
+import { PROJECT_CONTACT_ROLES } from "../../src/constants/project-contact-role.constant.ts";
+import { seedBuilding, seedCustomer, seedApartment, seedUser } from "../../src/api/seed-data.ts";
 import { createApartmentPage, createApartmentFormPage } from "../../src/pages/apartment.page.ts";
 
 const NEW_APARTMENT = {
@@ -70,7 +79,8 @@ test("edit an apartment's floor and number, with validation and persistence", as
   const number = createApartmentNumber();
   const floor = "-1";
   const trigger = page.getByRole("button", { name: "עריכת דירה", exact: true });
-  const editor = page.getByRole("dialog", { name: "עריכת דירה", exact: true });
+  const editor = findMainContent(page);
+  const editHeading = editor.getByRole("heading", { name: "עריכת דירה", exact: true });
   const floorField = findFieldByTitle(editor, APARTMENT_COPY.FLOOR);
   const numberField = findFieldByTitle(editor, APARTMENT_COPY.NUMBER);
   const save = editor.getByRole("button", { name: "שמור שינויים", exact: true });
@@ -78,14 +88,14 @@ test("edit an apartment's floor and number, with validation and persistence", as
   await page.setViewportSize({ width: 390, height: 844 });
   await createApartmentPage(page).goto(building.id, apartment.id);
   await trigger.click();
-  await expect(floorField).toBeFocused();
+  await expect(editHeading).toBeVisible();
   await expect(floorField).toHaveValue(originalFloor);
   await expect(numberField).toHaveValue(originalNumber);
 
   await floorField.fill(floor);
   await editor.getByRole("button", { name: "ביטול", exact: true }).click();
-  await expect(editor).toBeHidden();
-  await expect(trigger).toBeFocused();
+  await expect(editHeading).toBeHidden();
+  await expect(trigger).toBeVisible();
 
   await trigger.click();
   await expect(floorField).toHaveValue(originalFloor);
@@ -101,7 +111,7 @@ test("edit an apartment's floor and number, with validation and persistence", as
 
   await numberField.fill(number);
   await save.click();
-  await expect(editor).toBeHidden();
+  await expect(editHeading).toBeHidden();
   const updatedUnit = `${formatApartmentName(number)} · קומה ${floor}`;
   const heading = page.getByRole("heading", { name: updatedUnit });
   await expect(heading).toBeVisible();
@@ -111,6 +121,134 @@ test("edit an apartment's floor and number, with validation and persistence", as
 
   await page.getByRole("link", { name: /חזרה לבניין$/ }).click();
   await expect(page.getByRole("button", { name: updatedUnit, exact: true })).toBeVisible();
+});
+
+test("edit the apartment client, contacts, commercial details, notes, stage, lighting and team", async ({
+  page,
+  api,
+}) => {
+  const priorCustomer = await seedCustomer(api);
+  const nextCustomer = await seedCustomer(api);
+  const building = await seedBuilding(api, priorCustomer);
+  const apartment = await seedApartment(api, building, priorCustomer);
+  const roleContact = await seedRoleContact(api);
+  const primary = await seedRoleContact(api);
+  const engineer = await seedUser(api, USER_ROLES.ENGINEER);
+  const name = createUniqueName("דירה מעודכנת");
+  const notes = "הערת דירה מעודכנת";
+  const credit = "162.75";
+  const lightingHeight = "37.5";
+  const customRole = "נציג הדיירים";
+  const updatedClientPhone = "0521234567";
+  const detailsRoute = buildApartmentRoute(building.id, apartment.id);
+  const edit = page.getByRole("button", { name: "עריכת דירה", exact: true });
+  const save = page.getByRole("button", { name: "שמור שינויים", exact: true });
+  const projectPath = `/project/${apartment.id}`;
+
+  await page.goto(detailsRoute);
+  await edit.click();
+  await expect(page.getByRole("link", { name: "כרטיס הלקוח", exact: true })).toHaveAttribute(
+    "href",
+    `/customers/${priorCustomer.id}`,
+  );
+  await page.getByRole("button", { name: "החלף לקוח", exact: true }).click();
+  const search = page.getByPlaceholder(APARTMENT_DESIGN_COPY.CUSTOMER_SEARCH);
+  await search.fill(nextCustomer.name);
+  await page.getByRole("option").filter({ hasText: nextCustomer.name }).click();
+  await page.getByRole("button", { name: "ערוך פרטי לקוח", exact: true }).click();
+  const clientEditor = page.getByRole("dialog", { name: "עריכת לקוח", exact: true });
+  await findFieldByTitle(clientEditor, "טלפון ראשי של הלקוח").fill(updatedClientPhone);
+  await clientEditor.getByRole("button", { name: "שמור לקוח", exact: true }).click();
+  await expect(clientEditor).toBeHidden();
+
+  await findFieldByTitle(page, "שם התיק / כותרת הנדסית").fill(name);
+  await findFieldByTitle(page, "הערות הדירה").fill(notes);
+  await findFieldByTitle(page, "מחיר זיכוי").fill(credit);
+  await page.getByRole("combobox", { name: "בעל קרקע בתמ״א / רוכש" }).click();
+  await page.getByRole("option", { name: "רוכש", exact: true }).click();
+  await page.getByRole("combobox", { name: /^סטטוס תיק/ }).click();
+  await page.getByRole("option", { name: PROJECT_STATUS_NAMES.IN_PROGRESS, exact: true }).click();
+
+  await openWorkspaceTab(page, "technical");
+  await page.getByRole("button", { name: "שנה לדירה זו", exact: true }).click();
+  await page.getByRole("switch", { name: "הנמכה כללית לתאורה" }).click();
+  await page.getByPlaceholder(PROJECT_CONSTRAINTS.HEIGHT_PLACEHOLDER).fill(lightingHeight);
+
+  await openWorkspaceTab(page, "people");
+  await selectRoleContact(page, PROJECT_CONTACT_ROLES.ARCHITECT, roleContact.name);
+  const contactSearch = page.getByPlaceholder("שם, טלפון או דוא״ל", { exact: true });
+  await contactSearch.fill(primary.name);
+  await page.getByRole("button", { name: `בחר ${primary.name}`, exact: true }).click();
+  await findFieldByTitle(page, "תפקיד בדירה").fill(customRole);
+  await page.getByRole("combobox", { name: "איש קשר ראשי בדירה", exact: true }).click();
+  await page.getByRole("option").filter({ hasText: primary.name }).click();
+
+  await page.getByRole("combobox", { name: APARTMENT_DESIGN_COPY.ENGINEER, exact: true }).click();
+  await page
+    .getByRole("option")
+    .filter({ hasText: `${engineer.firstName} ${engineer.lastName}` })
+    .click();
+
+  expect(await readRoleLinks(api, apartment.id)).toEqual([]);
+  const before = await api.send(HTTP_METHODS.GET, projectPath);
+  expect(await before.json()).toMatchObject({ customerId: priorCustomer.id });
+  await save.click();
+  await expect(page).toHaveURL(detailsRoute);
+  await expect(page.getByRole("heading").filter({ hasText: name })).toBeVisible();
+
+  const saved = await api.send(HTTP_METHODS.GET, projectPath);
+  expect(await saved.json()).toMatchObject({
+    name,
+    notes,
+    customerId: nextCustomer.id,
+    customer: { primaryContact: { phone: updatedClientPhone } },
+    apartmentOwnership: "buyer",
+    apartmentCredit: credit,
+    stage: { name: PROJECT_STATUS_NAMES.IN_PROGRESS },
+    hasOwnLighting: true,
+    generalLightingCeilingLoweringHeight: Number(lightingHeight),
+  });
+  expect(await readRoleLinks(api, apartment.id)).toEqual([
+    expect.objectContaining({ contactId: primary.id, isPrimary: true, role: customRole }),
+    expect.objectContaining({
+      contactId: roleContact.id,
+      isPrimary: false,
+      role: PROJECT_CONTACT_ROLES.ARCHITECT,
+    }),
+  ]);
+  expect(await api.getProjectMembers(apartment.id)).toContainEqual(
+    expect.objectContaining({ userId: engineer.id, role: USER_ROLES.ENGINEER }),
+  );
+
+  await page.reload();
+  await edit.click();
+  await expect(page.getByRole("link", { name: "כרטיס הלקוח", exact: true })).toHaveAttribute(
+    "href",
+    `/customers/${nextCustomer.id}`,
+  );
+  await expect(findFieldByTitle(page, "שם התיק / כותרת הנדסית")).toHaveValue(name);
+  await openWorkspaceTab(page, "people");
+  await expect(findFieldByTitle(page, "תפקיד בדירה")).toHaveValue(customRole);
+  await page.getByRole("button", { name: "הסר בחירה", exact: true }).click();
+  await page.getByRole("button", { name: "ביטול", exact: true }).click();
+  await expect(page).toHaveURL(detailsRoute);
+  expect(await readRoleLinks(api, apartment.id)).toHaveLength(2);
+});
+
+test("an invalid apartment contact prevents other changes from being recorded", async ({ api }) => {
+  const customer = await seedCustomer(api);
+  const replacement = await seedCustomer(api);
+  const building = await seedBuilding(api, customer);
+  const apartment = await seedApartment(api, building, customer);
+  const projectPath = `/project/${apartment.id}`;
+  const rejected = await api.send(HTTP_METHODS.PATCH, projectPath, {
+    customerId: replacement.id,
+    contacts: [{ contactId: "00000000-0000-4000-8000-000000000001" }],
+  });
+  expect(rejected.status()).toBe(HTTP_STATUS.BAD_REQUEST);
+  const saved = await api.send(HTTP_METHODS.GET, projectPath);
+  expect(await saved.json()).toMatchObject({ customerId: customer.id });
+  expect(await readRoleLinks(api, apartment.id)).toEqual([]);
 });
 
 test.describe("apartment read-only access", () => {
@@ -127,6 +265,8 @@ test.describe("apartment read-only access", () => {
 
     await expect(page.getByText(apartment.code, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "עריכת דירה", exact: true })).toHaveCount(0);
+    await page.goto(`${buildApartmentRoute(building.id, apartment.id)}/edit`);
+    await expect(page.getByText(PERMISSION_COPY.DENIED, { exact: false })).toBeVisible();
   });
 });
 
